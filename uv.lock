@@ -1,0 +1,23 @@
+version = 1
+revision = 5
+requires-python = ">=3.13"
+
+[[package]]
+name = "parlay-api"
+version = "0.3.3"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/8d/4b/e16f53deb67ff1062a06b5a678a6b5b721bc80d81e921f09a07b9602b0fb/parlay_api-0.3.3.tar.gz", hash = "sha256:36848612b2d43b308431a3d4a12647eb87bbb5580494438d6140110f0969005b", size = 20200, upload-time = "2026-09-05T14:51:01.114Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/51/a8/8246c56847273ede712084cbecbeed721c8236ab315122c2a8f70a9035b0/parlay_api-0.3.3-py3-none-any.whl", hash = "sha256:62cdfe96c5d4e81c71328db85d0e2318602d4eaed3bcea04cb0e5e5f8731780a", size = 18416, upload-time = "2026-09-05T14:51:00.035Z" },
+]
+
+[[package]]
+name = "repl-nix-workspace"
+version = "0.1.0"
+source = { editable = "." }
+dependencies = [
+    { name = "parlay-api" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "parlay-api", specifier = ">=0.3.3,<0.4" }]
