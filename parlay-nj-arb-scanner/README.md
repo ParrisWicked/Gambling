@@ -1,0 +1,76 @@
+# Parlay NJ Arb Scanner
+
+An observation-only, pre-game arbitrage scanner using ParlayAPI odds and a local SQLite database. It compares eligible New Jersey sportsbook quotes, calculates rounded stakes and post-rounding outcomes, deduplicates Discord alerts, and records scan, error, and quota information.
+
+## Safety and scope
+
+- This tool reports **potential** arbitrage only. It never places wagers, signs in to sportsbooks, or automates sportsbook accounts.
+- Verify current odds, wager limits, eligibility, and each sportsbook's settlement rules before making any decision.
+- Reported payout math assumes normal settlement in which one of two outcomes wins. Pushes, voids, cancellations, overtime differences, and other settlement rules are not modeled.
+- Unknown quote timestamps are never described as fresh. Stale quotes are excluded; unknown-age quotes are clearly flagged for manual verification.
+- API keys and Discord webhook URLs are read from environment variables and are not stored in the database.
+
+## Requirements
+
+- Python 3.10 or newer
+- A ParlayAPI key for live scanning
+- A Discord webhook URL if you want alerts
+
+## Setup
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+# Windows PowerShell: .venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+```
+
+`.env.example` is documentation only; the program does not load `.env` files. Set values directly in the shell or your service environment.
+
+macOS / Linux (bash or zsh):
+
+```bash
+export PARLAY_API_KEY="your_parlay_api_key_here"
+export DISCORD_WEBHOOK_URL="https://discord.com/api/webhooks/your_webhook_id/your_token"
+export ARB_DB_PATH="arb_scanner.db"
+export ARB_LOCK_PATH="arb_scanner.lock"
+```
+
+Windows PowerShell:
+
+```powershell
+$env:PARLAY_API_KEY="your_parlay_api_key_here"
+$env:DISCORD_WEBHOOK_URL="https://discord.com/api/webhooks/your_webhook_id/your_token"
+$env:ARB_DB_PATH="arb_scanner.db"
+$env:ARB_LOCK_PATH="arb_scanner.lock"
+```
+
+`PARLAY_API_KEY` is required for a scan. `DISCORD_WEBHOOK_URL` is optional; without it, potential opportunities are not marked as alerted, so a later scan can alert if a webhook is configured.
+
+## Run
+
+Run one pre-game scan:
+
+```bash
+python src/arb_alert_bot.py --once
+```
+
+Run continuously, scanning every 20 minutes:
+
+```bash
+python src/arb_alert_bot.py --interval-minutes 20
+```
+
+The scanner requests pre-game odds only (`include_live=False`) and also ignores events without a valid future start time. It scans moneyline and spread markets for DraftKings, FanDuel, BetMGM, and Caesars.
+
+## Tests
+
+The test suite uses synthetic odds and temporary SQLite databases. It does not call ParlayAPI or send Discord messages.
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+## Local data
+
+SQLite stores schema version, canonical opportunity fingerprints, alert history, and per-sport scan results including API quota values when supplied by the SDK. The database and PID lock are local runtime files and are ignored by Git.

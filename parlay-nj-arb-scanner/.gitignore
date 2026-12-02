@@ -1,0 +1,20 @@
+# Environment & secrets
+.env
+*.env
+
+# Local runtime state & database
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.lock
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
