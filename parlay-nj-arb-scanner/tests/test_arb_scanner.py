@@ -14,8 +14,10 @@ from src.arb_alert_bot import (
     extract_arbs_from_event,
     fingerprint_arb,
     init_db,
+    record_alert,
     run_once,
     send_discord_alert,
+    should_send_alert,
 )
 
 
@@ -24,7 +26,13 @@ class FakeClient:
         self._events = events
         self.last_quota = last_quota
 
-    def odds(self, sport, **kwargs):
+    def odds(self, sport, *, regions, markets, bookmakers, odds_format):
+        kwargs = {
+            "regions": regions,
+            "markets": markets,
+            "bookmakers": bookmakers,
+            "odds_format": odds_format,
+        }
         self.last_request = (sport, kwargs)
         return self._events
 
@@ -195,6 +203,74 @@ class TestArbScannerV31(unittest.TestCase):
             ),
         )
 
+    def test_fingerprint_tracks_opportunity_and_dedup_respects_roi_improvement(self):
+        now = datetime(2026, 12, 2, 21, tzinfo=timezone.utc)
+        _, fingerprint, arb = extract_arbs_from_event(
+            "basketball_nba", synthetic_event(now), now=now
+        )[0]
+        changed_prices = dict(arb, price_a=135, price_b=125)
+        self.assertEqual(
+            fingerprint,
+            fingerprint_arb(
+                "basketball_nba",
+                "evt_101",
+                "h2h",
+                "moneyline",
+                changed_prices,
+            ),
+        )
+
+        conn = init_db(":memory:")
+        try:
+            record_alert(
+                conn,
+                fingerprint,
+                "basketball_nba",
+                "Boston Celtics @ New York Knicks",
+                "Moneyline (H2H)",
+                arb,
+                now=now,
+            )
+            self.assertFalse(
+                should_send_alert(
+                    conn, fingerprint, arb["roi_pct"] + 0.49, now=now + timedelta(minutes=5)
+                )
+            )
+            self.assertTrue(
+                should_send_alert(
+                    conn, fingerprint, arb["roi_pct"] + 0.50, now=now + timedelta(minutes=5)
+                )
+            )
+            updated_arb = dict(
+                arb,
+                price_a=135,
+                price_b=125,
+                roi_pct=arb["roi_pct"] + 0.50,
+                real_profit=arb["real_profit"] + 0.50,
+            )
+            record_alert(
+                conn,
+                fingerprint,
+                "basketball_nba",
+                "Boston Celtics @ New York Knicks",
+                "Moneyline (H2H)",
+                updated_arb,
+                now=now + timedelta(minutes=5),
+            )
+            stored = conn.execute(
+                "SELECT price_a, price_b, alert_count FROM seen_arbs "
+                "WHERE fingerprint = ?",
+                (fingerprint,),
+            ).fetchone()
+            self.assertEqual(stored, (135, 125, 2))
+            self.assertTrue(
+                should_send_alert(
+                    conn, fingerprint, arb["roi_pct"], now=now + timedelta(minutes=126)
+                )
+            )
+        finally:
+            conn.close()
+
     def test_future_and_started_events_are_not_scanned(self):
         now = datetime(2026, 12, 2, 21, tzinfo=timezone.utc)
         event = synthetic_event(now)
@@ -250,7 +326,7 @@ class TestArbScannerV31(unittest.TestCase):
                     "ORDER BY id DESC LIMIT 1"
                 ).fetchone()
                 self.assertEqual(latest, ("ok", 2, 98))
-                self.assertFalse(client.last_request[1]["include_live"])
+                self.assertNotIn("include_live", client.last_request[1])
             finally:
                 conn.close()
 
@@ -354,6 +430,7 @@ class TestArbScannerV31(unittest.TestCase):
             "Moneyline (H2H)",
             arb,
         )
+        self.assertEqual(payload["allowed_mentions"], {"parse": []})
         description = payload["embeds"][0]["description"]
         self.assertIn("Observation only", description)
         self.assertIn("current odds, limits", description)

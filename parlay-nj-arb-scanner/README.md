@@ -45,7 +45,7 @@ $env:ARB_DB_PATH="arb_scanner.db"
 $env:ARB_LOCK_PATH="arb_scanner.lock"
 ```
 
-`PARLAY_API_KEY` is required for a scan. `DISCORD_WEBHOOK_URL` is optional; without it, potential opportunities are not marked as alerted, so a later scan can alert if a webhook is configured.
+`PARLAY_API_KEY` is required for a scan. `DISCORD_WEBHOOK_URL` is optional; without it, potential opportunities are not marked as alerted, so a later scan can alert if a webhook is configured. The alert fingerprint identifies the event, market, line, sides, and books—not the current prices—so the scanner suppresses unchanged opportunities and re-alerts when the estimated ROI improves enough or the deduplication window expires.
 
 ## Run
 
@@ -61,7 +61,7 @@ Run continuously, scanning every 20 minutes:
 python src/arb_alert_bot.py --interval-minutes 20
 ```
 
-The scanner requests pre-game odds only (`include_live=False`) and also ignores events without a valid future start time. It scans moneyline and spread markets for DraftKings, FanDuel, BetMGM, and Caesars.
+The scanner uses ParlayAPI's default request behavior, which excludes in-progress events, and also ignores events without a valid future start time. It scans moneyline and spread markets for DraftKings, FanDuel, BetMGM, and Caesars.
 
 ## Tests
 

@@ -273,30 +273,27 @@ def fingerprint_arb(
     legs = [
         {
             "book": str(arb["book_a"]).strip().lower(),
-            "side": str(arb["side_a"]).strip(),
+            "side": str(arb["side_a"]).strip().casefold(),
             "point": _canonical_point(arb.get("point_a")),
-            "price": int(round(float(arb["price_a"]))),
         },
         {
             "book": str(arb["book_b"]).strip().lower(),
-            "side": str(arb["side_b"]).strip(),
+            "side": str(arb["side_b"]).strip().casefold(),
             "point": _canonical_point(arb.get("point_b")),
-            "price": int(round(float(arb["price_b"]))),
         },
     ]
     legs.sort(
         key=lambda leg: (
             leg["book"],
-            leg["side"].casefold(),
+            leg["side"],
             str(leg["point"]),
-            leg["price"],
         )
     )
     canonical = {
         "sport": str(sport).strip().lower(),
         "event_id": str(event_id).strip(),
         "market": str(market_key).strip().lower(),
-        "line": str(line_key).strip(),
+        "line": str(line_key).strip().casefold(),
         "legs": legs,
     }
     raw = json.dumps(canonical, sort_keys=True, separators=(",", ":"))
@@ -353,6 +350,14 @@ def record_alert(
         )
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
         ON CONFLICT(fingerprint) DO UPDATE SET
+            matchup = excluded.matchup,
+            market_label = excluded.market_label,
+            book_a = excluded.book_a,
+            side_a = excluded.side_a,
+            price_a = excluded.price_a,
+            book_b = excluded.book_b,
+            side_b = excluded.side_b,
+            price_b = excluded.price_b,
             roi_pct = excluded.roi_pct,
             real_profit = excluded.real_profit,
             last_alerted_at = excluded.last_alerted_at,
@@ -386,6 +391,7 @@ def build_discord_payload(
         else "Quote age is unknown; verify the live line before making any decision."
     )
     return {
+        "allowed_mentions": {"parse": []},
         "embeds": [
             {
                 "title": (
@@ -848,7 +854,6 @@ def run_once(
                 markets=["h2h", "spreads"],
                 bookmakers=books,
                 odds_format="american",
-                include_live=False,
             )
             if events is None:
                 events = []
