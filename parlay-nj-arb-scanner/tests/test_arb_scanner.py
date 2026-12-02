@@ -159,6 +159,7 @@ class TestArbScannerV31(unittest.TestCase):
         self.assertEqual(arb["price_b"], 120)
         self.assertEqual(arb["stake_a"], 49.0)
         self.assertEqual(arb["stake_b"], 51.0)
+        self.assertEqual(arb["target_stake"], 100.0)
         self.assertEqual(arb["total_rounded_stake"], 100.0)
         self.assertAlmostEqual(arb["net_if_a_wins"], 12.70, places=2)
         self.assertAlmostEqual(arb["net_if_b_wins"], 12.20, places=2)
@@ -282,6 +283,94 @@ class TestArbScannerV31(unittest.TestCase):
         self.assertEqual(
             extract_arbs_from_event("basketball_nba", event, now=now), []
         )
+
+    def test_different_spread_lines_are_never_matched(self):
+        now = datetime(2026, 12, 2, 21, tzinfo=timezone.utc)
+        updated = (now - timedelta(seconds=30)).isoformat()
+        event = synthetic_event(now)
+        event["bookmakers"] = [
+            {
+                "key": "draftkings",
+                "markets": [
+                    {
+                        "key": "spreads",
+                        "last_update": updated,
+                        "outcomes": [
+                            {"name": "New York Knicks", "point": -3.5, "price": 130},
+                            {"name": "Boston Celtics", "point": 3.5, "price": 130},
+                        ],
+                    }
+                ],
+            },
+            {
+                "key": "fanduel",
+                "markets": [
+                    {
+                        "key": "spreads",
+                        "last_update": updated,
+                        "outcomes": [
+                            {"name": "New York Knicks", "point": -4.5, "price": 120},
+                            {"name": "Boston Celtics", "point": 4.5, "price": 120},
+                        ],
+                    }
+                ],
+            },
+        ]
+        self.assertEqual(
+            extract_arbs_from_event(
+                "basketball_nba",
+                event,
+                books=["draftkings", "fanduel"],
+                now=now,
+            ),
+            [],
+        )
+
+    def test_stale_event_quotes_are_rejected(self):
+        now = datetime(2026, 12, 2, 21, tzinfo=timezone.utc)
+        event = synthetic_event(now)
+        for bookmaker in event["bookmakers"]:
+            for market in bookmaker["markets"]:
+                market["last_update"] = (now - timedelta(seconds=601)).isoformat()
+        self.assertEqual(
+            extract_arbs_from_event(
+                "basketball_nba",
+                event,
+                books=["draftkings", "fanduel", "betmgm"],
+                now=now,
+            ),
+            [],
+        )
+
+    def test_failed_discord_delivery_does_not_record_alert(self):
+        now = datetime(2026, 12, 2, 21, tzinfo=timezone.utc)
+        client = FakeClient([synthetic_event(now)])
+        with tempfile.TemporaryDirectory() as directory:
+            conn = init_db(os.path.join(directory, "failed-alert.db"))
+            try:
+                with patch(
+                    "src.arb_alert_bot.send_discord_alert", return_value=False
+                ) as send_alert:
+                    result = run_once(
+                        client,
+                        conn,
+                        webhook_url="https://example.invalid/webhook",
+                        sports=["basketball_nba"],
+                        books=["draftkings", "fanduel", "betmgm"],
+                        now=now,
+                    )
+                self.assertEqual(send_alert.call_count, 1)
+                self.assertEqual(result[0]["status"], "partial")
+                self.assertEqual(
+                    conn.execute("SELECT COUNT(*) FROM seen_arbs").fetchone()[0], 0
+                )
+                run = conn.execute(
+                    "SELECT status, new_alerts_sent, error_message FROM scan_runs"
+                ).fetchone()
+                self.assertEqual(run[:2], ("partial", 0))
+                self.assertIn("could not be delivered", run[2])
+            finally:
+                conn.close()
 
     def test_alert_deduplication_and_scan_quota_logging(self):
         now = datetime(2026, 12, 2, 21, tzinfo=timezone.utc)
@@ -435,6 +524,19 @@ class TestArbScannerV31(unittest.TestCase):
         self.assertIn("Observation only", description)
         self.assertIn("current odds, limits", description)
         self.assertIn("settlement rules", description)
+        self.assertIn("Target total stake: **$100.00**", payload["embeds"][0]["fields"][2]["value"])
+        self.assertIn("Actual total outlay: **$100.00**", payload["embeds"][0]["fields"][2]["value"])
+
+        unverified_payload = build_discord_payload(
+            "basketball_nba",
+            "Boston Celtics @ New York Knicks",
+            "2026-12-03T00:00:00Z",
+            "Moneyline (H2H)",
+            dict(arb, freshness="unknown"),
+        )
+        self.assertIn("Unverified", unverified_payload["embeds"][0]["title"])
+        self.assertEqual(unverified_payload["embeds"][0]["color"], 16753920)
+        self.assertIn("INFORMATIONAL", unverified_payload["embeds"][0]["description"])
 
         response = type(
             "Response",

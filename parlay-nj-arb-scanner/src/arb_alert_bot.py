@@ -385,17 +385,26 @@ def record_alert(
 def build_discord_payload(
     sport: str, matchup: str, start_time: str, market_label: str, arb: dict
 ) -> dict:
+    is_fresh = arb.get("freshness") == "fresh"
     quote_note = (
         "Both quote timestamps were recent according to the feed."
-        if arb.get("freshness") == "fresh"
-        else "Quote age is unknown; verify the live line before making any decision."
+        if is_fresh
+        else (
+            "INFORMATIONAL — quote age is unknown. Verify the live line before "
+            "making any decision."
+        )
+    )
+    title_prefix = (
+        "Potential arbitrage"
+        if is_fresh
+        else "Unverified potential opportunity"
     )
     return {
         "allowed_mentions": {"parse": []},
         "embeds": [
             {
                 "title": (
-                    "Potential arbitrage (normal-settlement assumption): "
+                    f"{title_prefix} (normal-settlement assumption): "
                     f"+{arb['roi_pct']:.2f}% estimated ROI "
                     f"(${arb['real_profit']:.2f} minimum net)"
                 ),
@@ -407,7 +416,7 @@ def build_discord_payload(
                     "**Observation only:** no wagers are placed. Verify current "
                     "odds, limits, and each sportsbook's settlement rules."
                 ),
-                "color": 3066993,
+                "color": 3066993 if is_fresh else 16753920,
                 "fields": [
                     {
                         "name": f"Leg A — {arb['book_a'].upper()}",
@@ -426,9 +435,15 @@ def build_discord_payload(
                         "inline": True,
                     },
                     {
-                        "name": "Post-rounding outcomes (normal settlement)",
+                        "name": (
+                            f"Post-rounding outcomes "
+                            f"(target ${arb.get('target_stake', TOTAL_STAKE):.2f})"
+                        ),
                         "value": (
-                            f"Total outlay: **${arb['total_rounded_stake']:.2f}**\n"
+                            f"Target total stake: "
+                            f"**${arb.get('target_stake', TOTAL_STAKE):.2f}**\n"
+                            f"Actual total outlay: "
+                            f"**${arb['total_rounded_stake']:.2f}**\n"
                             f"If A wins: **${arb['net_if_a_wins']:+.2f}** | "
                             f"If B wins: **${arb['net_if_b_wins']:+.2f}**"
                         ),
@@ -567,6 +582,7 @@ def best_cross_book_pair(
                 "price_a": price_a,
                 "point_a": quote_a.get("point"),
                 "stake_a": stake_a,
+                "target_stake": float(total_stake),
                 "side_b": str(quote_b["side"]),
                 "book_b": str(quote_b["book"]),
                 "price_b": price_b,

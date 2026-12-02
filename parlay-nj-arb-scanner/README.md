@@ -7,7 +7,9 @@ An observation-only, pre-game arbitrage scanner using ParlayAPI odds and a local
 - This tool reports **potential** arbitrage only. It never places wagers, signs in to sportsbooks, or automates sportsbook accounts.
 - Verify current odds, wager limits, eligibility, and each sportsbook's settlement rules before making any decision.
 - Reported payout math assumes normal settlement in which one of two outcomes wins. Pushes, voids, cancellations, overtime differences, and other settlement rules are not modeled.
-- Unknown quote timestamps are never described as fresh. Stale quotes are excluded; unknown-age quotes are clearly flagged for manual verification.
+- The $100 stake is a target before rounding. Alerts show the actual rounded outlay and net result for each outcome; sportsbook limits and acceptance are not modeled.
+- Unknown quote timestamps are never described as fresh. Stale quotes are excluded; unknown-age opportunities are labeled informational and shown in amber for manual verification.
+- ParlayAPI's game-line timestamps are UTC ISO-8601 values. If a timestamp has no timezone marker, this scanner interprets it as UTC.
 - API keys and Discord webhook URLs are read from environment variables and are not stored in the database.
 
 ## Requirements
