@@ -11,6 +11,23 @@ tags:
   - name: health
     description: Health operations
 paths:
+  /scanner/dashboard:
+    get:
+      operationId: getScannerDashboard
+      summary: Read saved scanner data without making paid API requests
+      responses:
+        "200":
+          description: Saved observations and scanner configuration
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScannerDashboard"
+        "503":
+          description: Scanner data could not be read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScannerError"
   /healthz:
     get:
       operationId: healthCheck
@@ -26,6 +43,100 @@ paths:
                 $ref: "#/components/schemas/HealthStatus"
 components:
   schemas:
+    ScannerError:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+    ScannerDashboard:
+      type: object
+      required: [generatedAt, hasDatabase, scans, opportunities, summary, settings]
+      properties:
+        generatedAt: { type: string }
+        hasDatabase: { type: boolean }
+        scans:
+          type: array
+          items: { $ref: "#/components/schemas/ScannerRun" }
+        opportunities:
+          type: array
+          items: { $ref: "#/components/schemas/ScannerOpportunity" }
+        summary: { $ref: "#/components/schemas/ScannerSummary" }
+        settings: { $ref: "#/components/schemas/ScannerSettings" }
+    ScannerSummary:
+      type: object
+      required: [totalScans, eventsObserved, opportunitiesDetected, alertsSent, errors, creditsUsed, creditsRemaining, lastScanAt]
+      properties:
+        totalScans: { type: integer }
+        eventsObserved: { type: integer }
+        opportunitiesDetected: { type: integer }
+        alertsSent: { type: integer }
+        errors: { type: integer }
+        creditsUsed: { type: ["integer", "null"] }
+        creditsRemaining: { type: ["integer", "null"] }
+        lastScanAt: { type: ["string", "null"] }
+    ScannerSettings:
+      type: object
+      required: [sports, books, targetStake, roundingStep, minRoiPct, maxQuoteAgeSeconds, dedupMinutes, apiConfigured, discordConfigured, observationOnly, scanCommand]
+      properties:
+        sports:
+          type: array
+          items: { type: string }
+        books:
+          type: array
+          items: { type: string }
+        targetStake: { type: number }
+        roundingStep: { type: number }
+        minRoiPct: { type: number }
+        maxQuoteAgeSeconds: { type: integer }
+        dedupMinutes: { type: integer }
+        apiConfigured: { type: boolean }
+        discordConfigured: { type: boolean }
+        observationOnly: { type: boolean }
+        scanCommand: { type: string }
+    ScannerRun:
+      type: object
+      required: [id, ranAt, sport, status, eventsFound, arbsDetected, alertsSent, creditsUsed, creditsRemaining, errorMessage]
+      properties:
+        id: { type: integer }
+        ranAt: { type: string }
+        sport: { type: string }
+        status: { type: string }
+        eventsFound: { type: integer }
+        arbsDetected: { type: integer }
+        alertsSent: { type: integer }
+        creditsUsed: { type: ["integer", "null"] }
+        creditsRemaining: { type: ["integer", "null"] }
+        errorMessage: { type: ["string", "null"] }
+    ScannerOpportunity:
+      type: object
+      required: [id, fingerprint, sport, matchup, marketLabel, startTime, observedAt, freshness, quoteStatus, roiPct, realProfit, targetStake, totalOutlay, netIfAWins, netIfBWins, legA, legB]
+      properties:
+        id: { type: integer }
+        fingerprint: { type: string }
+        sport: { type: string }
+        matchup: { type: string }
+        marketLabel: { type: string }
+        startTime: { type: string }
+        observedAt: { type: string }
+        freshness: { type: string }
+        quoteStatus: { type: string, enum: [fresh, stale, unknown] }
+        roiPct: { type: number }
+        realProfit: { type: number }
+        targetStake: { type: number }
+        totalOutlay: { type: number }
+        netIfAWins: { type: number }
+        netIfBWins: { type: number }
+        legA: { $ref: "#/components/schemas/ScannerLeg" }
+        legB: { $ref: "#/components/schemas/ScannerLeg" }
+    ScannerLeg:
+      type: object
+      required: [book, side, price, point, stake]
+      properties:
+        book: { type: string }
+        side: { type: string }
+        price: { type: integer }
+        point: { type: ["number", "null"] }
+        stake: { type: number }
     HealthStatus:
       type: object
       properties:

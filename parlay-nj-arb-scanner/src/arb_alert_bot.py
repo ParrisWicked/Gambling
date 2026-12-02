@@ -17,7 +17,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 SPORTS = [
     "basketball_nba",
@@ -34,6 +34,17 @@ MAX_QUOTE_AGE_SECONDS = 300
 MAX_FUTURE_SKEW_SECONDS = 30
 ROUND_STAKE_TO_NEAREST = 1.0  # 0.01 for cents, 1.0 for whole dollars
 LOCK_STALE_FILE_SECONDS = 60
+
+
+def runtime_path(variable: str, default: str) -> str:
+    """Resolve relative runtime files consistently beside the scanner project."""
+    value = os.environ.get(variable, default).strip()
+    if not value:
+        raise ValueError(f"{variable} must not be empty.")
+    path = Path(value).expanduser()
+    if not path.is_absolute():
+        path = Path(__file__).resolve().parents[1] / path
+    return str(path)
 
 
 def is_valid_number(val: Any) -> bool:
@@ -231,6 +242,23 @@ def init_db(db_path: str) -> sqlite3.Connection:
                 "error_message": "TEXT",
             },
         )
+        # Version 2 retains opportunities independently of webhook delivery.
+        if current_version < 2:
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS observations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    fingerprint TEXT NOT NULL,
+                    sport TEXT NOT NULL,
+                    matchup TEXT NOT NULL,
+                    market_label TEXT NOT NULL,
+                    start_time TEXT NOT NULL,
+                    observed_at TEXT NOT NULL,
+                    payload TEXT NOT NULL,
+                    UNIQUE (sport, fingerprint)
+                )
+                """
+            )
         conn.execute(
             """
             INSERT INTO schema_meta (key, value)
@@ -598,6 +626,11 @@ def best_cross_book_pair(
                     if quote_a.get("freshness") == quote_b.get("freshness") == "fresh"
                     else "unknown"
                 ),
+                "fresh_until": (
+                    min(quote_a["fresh_until"], quote_b["fresh_until"])
+                    if quote_a.get("fresh_until") and quote_b.get("fresh_until")
+                    else None
+                ),
             }
             if best is None or (
                 candidate["roi_pct"], candidate["real_profit"]
@@ -606,16 +639,32 @@ def best_cross_book_pair(
     return best
 
 
-def _quote(book: str, side: str, price: Any, point: Any, freshness: str) -> dict | None:
+def _quote(
+    book: str, side: str, price: Any, point: Any, freshness: str,
+    market: dict | None = None, outcome: dict | None = None,
+    event: dict | None = None,
+) -> dict | None:
     normalized_price = _american_price(price)
     if normalized_price is None:
         return None
+    fresh_until = None
+    if freshness == "fresh":
+        for source in (outcome or {}, market or {}, event or {}):
+            candidate = source.get("last_update")
+            if candidate is not None and str(candidate).strip():
+                timestamp = _as_utc_datetime(candidate)
+                if timestamp:
+                    fresh_until = (
+                        timestamp + timedelta(seconds=MAX_QUOTE_AGE_SECONDS)
+                    ).isoformat()
+                break
     return {
         "book": book,
         "side": side,
         "price": normalized_price,
         "point": point,
         "freshness": freshness,
+        "fresh_until": fresh_until,
     }
 
 
@@ -668,7 +717,8 @@ def extract_arbs_from_event(
                     if freshness == "stale":
                         continue
                     quote = _quote(
-                        book_key, side, outcome.get("price"), None, freshness
+                        book_key, side, outcome.get("price"), None, freshness,
+                        market, outcome, event,
                     )
                     if quote:
                         h2h_by_team[side].append(quote)
@@ -730,6 +780,7 @@ def extract_arbs_from_event(
                         favorite_outcome.get("price"),
                         -favorite_point,
                         favorite_freshness,
+                        market, favorite_outcome, event,
                     )
                     if quote:
                         pair["fav"].append(quote)
@@ -740,6 +791,7 @@ def extract_arbs_from_event(
                         underdog_outcome.get("price"),
                         underdog_point,
                         underdog_freshness,
+                        market, underdog_outcome, event,
                     )
                     if quote:
                         pair["dog"].append(quote)
@@ -915,6 +967,22 @@ def run_once(
 
             for market_label, fingerprint, arb in opportunities:
                 arbs_detected += 1
+                conn.execute(
+                    """
+                    INSERT INTO observations (
+                        fingerprint, sport, matchup, market_label, start_time,
+                        observed_at, payload
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(sport, fingerprint) DO UPDATE SET
+                        matchup = excluded.matchup,
+                        market_label = excluded.market_label,
+                        start_time = excluded.start_time,
+                        observed_at = excluded.observed_at,
+                        payload = excluded.payload
+                    """,
+                    (fingerprint, sport, matchup, market_label, start_time,
+                     ref_now.isoformat(), json.dumps(arb, allow_nan=False)),
+                )
                 if not should_send_alert(
                     conn, fingerprint, arb["roi_pct"], now=ref_now
                 ):
@@ -1061,6 +1129,10 @@ def main() -> None:
         "--once", action="store_true", help="Run one scan pass and exit"
     )
     parser.add_argument(
+        "--no-alerts", action="store_true",
+        help="Save scan results for the dashboard without sending Discord alerts",
+    )
+    parser.add_argument(
         "--interval-minutes",
         type=int,
         default=20,
@@ -1074,18 +1146,18 @@ def main() -> None:
     if not api_key:
         raise ValueError("Set PARLAY_API_KEY in your environment first.")
 
-    db_path = os.environ.get("ARB_DB_PATH", "arb_scanner.db")
-    lock_path = os.environ.get("ARB_LOCK_PATH", "arb_scanner.lock")
+    db_path = runtime_path("ARB_DB_PATH", "arb_scanner.db")
+    lock_path = runtime_path("ARB_LOCK_PATH", "arb_scanner.lock")
     acquire_lock(lock_path)
     conn = None
     try:
         client = _create_client(api_key)
         conn = init_db(db_path)
         if args.once:
-            run_once(client, conn)
+            run_once(client, conn, webhook_url="" if args.no_alerts else None)
         else:
             while True:
-                run_once(client, conn)
+                run_once(client, conn, webhook_url="" if args.no_alerts else None)
                 print(f"Sleeping {args.interval_minutes} minutes until next scan...")
                 time.sleep(args.interval_minutes * 60)
     finally:

@@ -76,3 +76,41 @@ python -m unittest discover -s tests -v
 ## Local data
 
 SQLite stores schema version, canonical opportunity fingerprints, alert history, and per-sport scan results including API quota values when supplied by the SDK. The database and PID lock are local runtime files and are ignored by Git.
+
+## Web dashboard
+
+The Parlay dashboard in this project reads this same SQLite database. It shows
+saved opportunities (including undelivered ones), each leg's odds and stake,
+estimated post-rounding outcomes, quote status, scan history, errors, and quota.
+It never initiates a scan, places a wager, sends a Discord alert, or reveals keys.
+Refreshing the dashboard reads stored data only and uses no ParlayAPI credits.
+
+From the project root, save a new scan without sending Discord alerts:
+
+```bash
+cd parlay-nj-arb-scanner
+python src/arb_alert_bot.py --once --no-alerts
+```
+
+This command does use your ParlayAPI allowance. No scheduled scanning is enabled
+by the dashboard. Prior tests run with temporary databases are not retained and
+are not shown as saved results.
+
+Relative `ARB_DB_PATH` and `ARB_LOCK_PATH` values are resolved from the
+`parlay-nj-arb-scanner` directory, regardless of where the process starts.
+Absolute paths are also accepted. Both the scanner and dashboard must use the
+same `ARB_DB_PATH`. Schema version 2 adds an observations table without deleting
+version 1 scan or alert history.
+
+Saved prices are snapshots, not continuously updated live lines. The dashboard
+computes expiration from the original quote timestamps, and marks started
+events as stale. Unknown timestamps remain unverified. The display retains
+the 500 most recently observed unique opportunities and the 200 most recent
+scan entries; summary counts cover all recorded scans (repeated events and
+opportunities may be counted again on subsequent scans). Quota values are the
+latest API-reported account counters, not a sum of per-scan costs.
+
+The web dashboard has no login and is read-only. Keep it private; don't publish
+it with personal data until appropriate access controls and durable deployment
+storage have been configured. SQLite remains the source of truth—this dashboard
+does not convert or replace the scanner database.

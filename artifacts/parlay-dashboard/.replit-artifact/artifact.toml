@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "Parlay NJ Arb Scanner"
+description = "The web dashboard for the existing observation-only Parlay NJ Arb Scanner. View saved opportunities, quote freshness, payout math, scan history and API quota without placing wagers or automatically spending API credits."
+version = "1.0.0"
+id = "artifacts/parlay-dashboard"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 24613
+
+[services.development]
+run = "pnpm --filter @workspace/parlay-dashboard run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/parlay-dashboard", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/parlay-dashboard/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "24613"
+BASE_PATH = "/"

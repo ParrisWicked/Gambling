@@ -1,6 +1,6 @@
-# [Project name]
+# Parlay NJ Arb Scanner
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+An observation-only Python arbitrage scanner with a read-only web dashboard for saved odds observations, payout math, scan history and quota.
 
 ## Run & Operate
 
@@ -22,7 +22,11 @@ _Replace the heading above with the project's name, and this line with one sente
 
 ## Where things live
 
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
+- `parlay-nj-arb-scanner/`: Python scanner and SQLite source of truth; run tests with `cd parlay-nj-arb-scanner && python -m unittest discover -s tests -v`.
+- `artifacts/parlay-dashboard/`: React frontend at `/`; reads saved data only.
+- `artifacts/api-server/src/routes/scanner.ts`: read-only Python subprocess bridge at `/api/scanner/dashboard`.
+- Run a paid scan explicitly with `cd parlay-nj-arb-scanner && python src/arb_alert_bot.py --once --no-alerts`. Never run live scans merely to refresh or render the UI.
+- Relative runtime database and lock paths resolve from the scanner project directory. Do not replace SQLite with PostgreSQL.
 
 ## Architecture decisions
 
@@ -30,7 +34,9 @@ _Populate as you build — non-obvious choices a reader couldn't infer from the 
 
 ## Product
 
-_Describe the high-level user-facing capabilities of this app once they exist._
+- No wagers, sportsbook account automation, or automatic paid scans from the dashboard.
+- Save opportunities independently from webhook delivery. Never describe historic quotes as current; unknown timestamps remain unverified.
+- Dashboard has no login. Before public publishing, add appropriate access controls and decide how SQLite will persist in that environment.
 
 ## User preferences
 

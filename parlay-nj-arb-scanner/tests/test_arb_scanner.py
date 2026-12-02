@@ -7,6 +7,7 @@ from unittest.mock import patch
 from urllib.error import HTTPError
 
 from src.arb_alert_bot import (
+    SCHEMA_VERSION,
     american_to_decimal,
     best_cross_book_pair,
     build_discord_payload,
@@ -475,7 +476,7 @@ class TestArbScannerV31(unittest.TestCase):
                     conn.execute(
                         "SELECT value FROM schema_meta WHERE key='schema_version'"
                     ).fetchone()[0],
-                    "1",
+                    str(SCHEMA_VERSION),
                 )
             finally:
                 conn.close()
