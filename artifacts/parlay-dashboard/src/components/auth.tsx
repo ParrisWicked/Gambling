@@ -109,12 +109,14 @@ export function Landing() {
 function OwnerGate({ children }: { children: ReactNode }) {
   const access = useGetManualScan({ query: { retry: 1, refetchInterval: 30000 } });
   if (access.isPending) return <AuthFrame><p>Checking owner access…</p><SignOutButton /></AuthFrame>;
-  // A failed background status read must not unmount an already-authorized
-  // dashboard or its confirmation dialog. The server still verifies every POST;
-  // explicit permission denial or session changes do remove the private view.
+  // A failed scan-status read is not an authorization decision. Every data API
+  // still verifies the Clerk session and owner permission before returning data.
+  // Keep the signed-in dashboard available; the scan control reports its own
+  // status failure and remains disabled until the server confirms permission.
+  if (access.isError) return children;
   if (!access.data?.authorized) return <AuthFrame>
     <section className="max-w-lg rounded-xl border bg-card p-8">
-      <h1 className="text-2xl font-bold">{access.isError ? "Access could not be verified" : "Owner access required"}</h1>
+      <h1 className="text-2xl font-bold">Owner access required</h1>
       <p className="my-4 text-muted-foreground">{access.data?.message ?? "No scan was started. Try checking access again."}</p>
       <div className="flex gap-3"><button className="rounded border px-3 py-2 text-xs" onClick={() => void access.refetch()}>Check access again</button><SignOutButton /></div>
     </section>

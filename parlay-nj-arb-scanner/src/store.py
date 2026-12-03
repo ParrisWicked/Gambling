@@ -40,6 +40,38 @@ REQUIRED_COLUMNS = {
     **BUDGET_COLUMNS,
     **LEDGER_COLUMNS,
 }
+LEGACY_V9_LEDGER_COLUMNS = {
+    "ledger_accounts": {
+        "id", "name", "platform", "opening_balance_cents", "opening_at",
+        "cash_verified", "exposure_limit_cents", "timezone", "idempotency_key",
+        "created_at", "updated_at",
+    },
+    "ledger_positions": {
+        "id", "account_id", "group_id", "kind", "status", "event", "market",
+        "selection", "external_ref", "placed_at", "stake_cents", "fee_cents",
+        "payout_cents", "outcome", "tax_category", "tax_reviewed",
+        "evidence_ref", "idempotency_key", "created_at", "updated_at",
+    },
+    "ledger_entries": {
+        "id", "account_id", "kind", "amount_cents", "position_id", "occurred_at",
+        "note", "category", "category_reviewed", "evidence_ref", "reversal_of",
+        "idempotency_key", "created_at",
+    },
+}
+
+
+def is_supported_v9_store(conn):
+    """Recognize the prior normalized ledger without rewriting its financial tables."""
+    version = conn.execute(
+        "SELECT value FROM schema_meta WHERE key='schema_version'"
+    ).fetchone()
+    if version is None or str(version[0]) != "9":
+        return False
+    for table, required in LEGACY_V9_LEDGER_COLUMNS.items():
+        columns = {row[1] for row in conn.execute(f'PRAGMA table_info("{table}")')}
+        if not required <= columns:
+            return False
+    return True
 
 
 def lease(path, exclusive=False):
@@ -105,10 +137,15 @@ def validate_store(conn, *, allow_previous=False):
     version = conn.execute(
         "SELECT value FROM schema_meta WHERE key='schema_version'"
     ).fetchone()
+    schema_version = int(version[0]) if version is not None else None
     allowed = {SCHEMA_VERSION, 7, 6, 5, 4} if allow_previous else {SCHEMA_VERSION}
-    if version is None or int(version[0]) not in allowed:
+    if schema_version == 9 and is_supported_v9_store(conn):
+        allowed.add(9)
+    if schema_version not in allowed:
         raise RuntimeError("Unsupported store schema; migrate with the matching scanner before backing up.")
     for table, required in REQUIRED_COLUMNS.items():
+        if schema_version == 9 and table in LEDGER_COLUMNS:
+            continue
         if int(version[0]) < 8 and table in LEDGER_COLUMNS:
             continue
         if int(version[0]) < 7 and table == "settlement_reviews":
@@ -120,6 +157,11 @@ def validate_store(conn, *, allow_previous=False):
         columns = {row[1] for row in conn.execute(f'PRAGMA table_info("{table}")')}
         if not required <= columns:
             raise RuntimeError(f"Store is missing required {table} data/schema; restore a verified backup.")
+    if schema_version == 9:
+        for table, required in LEGACY_V9_LEDGER_COLUMNS.items():
+            columns = {row[1] for row in conn.execute(f'PRAGMA table_info("{table}")')}
+            if not required <= columns:
+                raise RuntimeError("Store is missing required legacy ledger history; restore a verified backup.")
 
 
 def recovery_hold(conn):

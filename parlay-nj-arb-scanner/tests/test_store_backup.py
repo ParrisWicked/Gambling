@@ -64,6 +64,53 @@ class RecoveryTests(unittest.TestCase):
         return recovery.restore(target or self.target, self.snapshot,
                                 offline=True, accept_snapshot_history=True)
 
+    def test_known_schema_nine_ledger_store_keeps_scanner_status_available(self):
+        conn = init_db(str(self.database), allow_create=False)
+        for table in ("ledger_import_posts", "ledger_imports", "ledger_drafts",
+                      "ledger_receipts", "ledger_reviews", "ledger_account_changes",
+                      "ledger_entries", "ledger_accounts"):
+            conn.execute(f'DROP TABLE "{table}"')
+        conn.execute("""CREATE TABLE ledger_accounts(
+            id TEXT PRIMARY KEY, name TEXT NOT NULL, platform TEXT NOT NULL,
+            opening_balance_cents INTEGER NOT NULL, opening_at TEXT NOT NULL,
+            cash_verified INTEGER NOT NULL, exposure_limit_cents INTEGER,
+            timezone TEXT NOT NULL, idempotency_key TEXT NOT NULL UNIQUE,
+            created_at TEXT NOT NULL, updated_at TEXT NOT NULL)""")
+        conn.execute("""CREATE TABLE ledger_positions(
+            id TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES ledger_accounts(id),
+            group_id TEXT, kind TEXT NOT NULL, status TEXT NOT NULL, event TEXT,
+            market TEXT, selection TEXT, external_ref TEXT, placed_at TEXT NOT NULL,
+            stake_cents INTEGER NOT NULL, fee_cents INTEGER NOT NULL,
+            payout_cents INTEGER, outcome TEXT, tax_category TEXT NOT NULL,
+            tax_reviewed INTEGER NOT NULL, evidence_ref TEXT, idempotency_key TEXT NOT NULL UNIQUE,
+            created_at TEXT NOT NULL, updated_at TEXT NOT NULL)""")
+        conn.execute("""CREATE TABLE ledger_entries(
+            id TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES ledger_accounts(id),
+            kind TEXT NOT NULL, amount_cents INTEGER NOT NULL, position_id TEXT REFERENCES ledger_positions(id),
+            occurred_at TEXT NOT NULL, note TEXT NOT NULL, category TEXT NOT NULL,
+            category_reviewed INTEGER NOT NULL, evidence_ref TEXT, reversal_of TEXT REFERENCES ledger_entries(id),
+            idempotency_key TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL)""")
+        conn.execute("UPDATE schema_meta SET value='9' WHERE key='schema_version'")
+        conn.commit()
+        conn.close()
+
+        reopened = init_db(str(self.database), allow_create=False)
+        try:
+            reopened.row_factory = sqlite3.Row
+            result = manual.status(reopened, now=self.now)
+            self.assertTrue(result["authorized"])
+            self.assertEqual(
+                reopened.execute("SELECT value FROM schema_meta WHERE key='schema_version'").fetchone()[0],
+                "9",
+            )
+            self.assertIn("opening_balance_cents", {
+                row[1] for row in reopened.execute('PRAGMA table_info("ledger_accounts")')
+            })
+            recovery.backup(self.database, self.snapshot)
+            self.assertTrue(recovery.inspect_backup(self.snapshot))
+        finally:
+            reopened.close()
+
     def test_full_recovery_preserves_history_limits_and_idempotency(self):
         manifest = self.snapshot_store()
         self.assertEqual(manifest["tables"]["dashboard_scan_jobs"]["rows"], 3)
