@@ -7,6 +7,7 @@ import { PageHead, EmptyPanel } from "@/components/shell";
 import { DownloadActions } from "@/components/download-actions";
 import { useScanner, money, pct, american, num, ago, stamp } from "@/lib/scanner";
 import { cn } from "@/lib/utils";
+import { ResearchStateBadge, CoverageWarning, LadderView, SizingMeta, RiskAudit, CompletionChecklist, SettlementReviewPanel, HedgeResultBody } from "@/components/hedge-tools";
 
 const QS: Record<string, { label: string; cls: string; hint: string }> = {
   snapshot: { label: "Snapshot <30s", cls: "bg-[hsl(var(--fresh)/.12)] text-[hsl(var(--fresh))] border-[hsl(var(--fresh)/.3)]", hint: "Kalshi REST snapshot was within 30s and the sportsbook quote was fresh at save time. This is not verified live exchange pricing." },
@@ -178,7 +179,8 @@ function ComparisonCard({ c, i, open, toggle }: { c: HedgeComparison; i: number;
             <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{c.sport}</span>
             <ClassBadge c={c.classification} />
             <HedgeQuoteBadge status={c.quoteStatus} />
-            <span className="rounded border border-border px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Review required</span>
+            {c.researchState ? <ResearchStateBadge state={c.researchState} /> : <span className="rounded border border-border px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Review required</span>}
+            {c.coverageWarning && <span title={c.coverageWarning} className="rounded border border-[hsl(var(--stale)/.4)] px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-[hsl(var(--stale))]">Coverage</span>}
           </div>
           <div className="mt-1 truncate font-bold" data-testid={`text-matchup-${c.id}`}>{c.matchup}</div>
           <div className="truncate text-xs text-muted-foreground">{c.sportsbook} {c.sportsbookTeam} {american(c.americanOdds)} / Kalshi {c.contractSide.toUpperCase()} {c.ticker} @ {(c.contractPrice * 100).toFixed(1)}c</div>
@@ -196,6 +198,7 @@ function ComparisonCard({ c, i, open, toggle }: { c: HedgeComparison; i: number;
         <div className="rise border-t bg-background/40 px-4 py-4 text-sm">
           <DownloadActions eventId={c.eventId} compact className="mb-3" />
           {c.warning && <p className="mb-3 flex gap-2 rounded-md border border-[hsl(var(--stale)/.35)] bg-[hsl(var(--stale)/.08)] px-3 py-2 text-xs"><AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[hsl(var(--stale))]" />{c.warning}</p>}
+          {c.coverageWarning && <div className="mb-3"><CoverageWarning text={c.coverageWarning} id={c.id} /></div>}
           <div className="grid gap-3 md:grid-cols-2">
             <Leg title={`Sportsbook / ${c.sportsbook}`} rows={[
               ["Pick", c.sportsbookTeam], ["Odds", american(c.americanOdds)], ["Stake", money(s.sportsbookStake)],
@@ -208,6 +211,9 @@ function ComparisonCard({ c, i, open, toggle }: { c: HedgeComparison; i: number;
             ]} />
           </div>
           <SizingGrid s={s} />
+          <SizingMeta s={s} />
+          <div className="mt-3"><LadderView ladder={c.ladder} allocations={s.allocations} /></div>
+          <RiskAudit rows={c.riskAudit} />
           <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 font-mono text-[11px] text-muted-foreground">
             <span>Start {stamp(c.startTime)}</span><span>Observed {stamp(c.observedAt)} ({ago(c.observedAt)})</span><span>Event {c.eventId}</span>
           </div>
@@ -216,6 +222,8 @@ function ComparisonCard({ c, i, open, toggle }: { c: HedgeComparison; i: number;
             <Rule label="Secondary rules" text={c.rulesSecondary} />
             {c.contractTermsUrl && <a href={c.contractTermsUrl} target="_blank" rel="noreferrer" data-testid={`link-terms-${c.id}`} className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline">Full Kalshi details / terms <ExternalLink className="h-3 w-3" /></a>}
           </div>
+          <SettlementReviewPanel c={c} />
+          <CompletionChecklist />
         </div>
       )}
     </article>
@@ -259,15 +267,18 @@ function HedgeCalculator({ comps }: { comps: HedgeComparison[] }) {
   const [id, setId] = useState<string>("");
   const [stake, setStake] = useState("");
   const [odds, setOdds] = useState("");
+  const [reqC, setReqC] = useState("");
   const [result, setResult] = useState<{ key: string; r: HedgeCalculation } | null>(null);
   const [err, setErr] = useState<{ key: string; message: string } | null>(null);
   const calc = useCalculateScannerHedge();
-  const key = `${id}|${stake}|${odds}`;
+  const key = `${id}|${stake}|${odds}|${reqC}`;
   const stakeN = Number(stake);
   const oddsN = Number(odds);
   const stakeOk = /^\d+(\.\d{1,2})?$/.test(stake.trim()) && stakeN >= 0.01 && stakeN <= 100000;
   const oddsOk = /^[+-]?\d+$/.test(odds.trim()) && oddsN !== 0 && Math.abs(oddsN) <= 100000;
-  const valid = !!id && stakeOk && oddsOk;
+  const reqN = Number(reqC);
+  const reqOk = !reqC.trim() || (/^\d+$/.test(reqC.trim()) && reqN >= 1 && reqN <= 10000);
+  const valid = !!id && stakeOk && oddsOk && reqOk;
   const shown = result && result.key === key ? result.r : null;
   const sel = comps.find((c) => String(c.id) === id);
   const shownStatus = shown?.quoteStatus === "snapshot" &&
@@ -279,7 +290,7 @@ function HedgeCalculator({ comps }: { comps: HedgeComparison[] }) {
     if (!valid || calc.isPending) return;
     const k = key;
     setErr(null);
-    calc.mutate({ data: { comparisonId: Number(id), sportsbookStake: stakeN, sportsbookOdds: oddsN } }, {
+    calc.mutate({ data: { comparisonId: Number(id), sportsbookStake: stakeN, sportsbookOdds: oddsN, ...(reqC.trim() ? { requestedContracts: reqN } : {}) } }, {
       onSuccess: (r) => setResult({ key: k, r }),
       onError: (e) => { const x = e as { data?: { error?: string } | null; message?: string }; setErr({ key: k, message: x?.data?.error ?? x?.message ?? "Calculation failed." }); },
     });
@@ -308,6 +319,11 @@ function HedgeCalculator({ comps }: { comps: HedgeComparison[] }) {
       </label>
       {sel && <p className="mt-1 text-[11px] text-muted-foreground">Prefilled from saved price {american(sel.americanOdds)}. Change it to the odds on your ticket.</p>}
       {odds && !oddsOk && <p className="mt-1 text-[11px] text-destructive" data-testid="text-odds-error">Use nonzero whole American odds between -100,000 and +100,000.</p>}
+      <label className="mt-3 block text-xs font-semibold">Requested contracts <span className="font-normal text-muted-foreground">(optional)</span>
+        <input data-testid="input-calc-contracts" inputMode="numeric" value={reqC} onChange={(e) => { setReqC(e.target.value); reset(); }} onKeyDown={(e) => e.key === "Enter" && run()} placeholder="auto-size"
+          className="mt-1 w-full rounded-md border bg-background px-2 py-1.5 font-mono text-sm font-normal outline-none focus:border-accent" />
+      </label>
+      {reqC && !reqOk && <p className="mt-1 text-[11px] text-destructive" data-testid="text-contracts-error">Whole number from 1 to 10,000, or leave blank.</p>}
       <button data-testid="button-calculate" disabled={!valid || calc.isPending} onClick={run}
         className="mt-3 w-full rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground transition-all active:scale-[.98] disabled:opacity-40">
         {calc.isPending ? "Calculating..." : "Calculate hedge"}
@@ -324,23 +340,7 @@ function HedgeCalculator({ comps }: { comps: HedgeComparison[] }) {
         <div className="rise mt-4 space-y-3" data-testid="panel-calc-result">
           <div className="flex flex-wrap items-center gap-2"><HedgeQuoteBadge status={shownStatus} /><span className="font-mono text-[11px]" data-testid="text-calc-odds">at {american(shown.americanOdds)}</span>
             {shownStatus !== "snapshot" && <span className="text-[11px] font-semibold text-[hsl(var(--stale))]">Old snapshot: prices have likely moved</span>}</div>
-          {shown.warning && <p className="flex gap-2 rounded-md border border-[hsl(var(--stale)/.35)] bg-[hsl(var(--stale)/.08)] px-2.5 py-2 text-[11px]"><AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[hsl(var(--stale))]" />{shown.warning}</p>}
-          <div className={cn("rounded-md border p-3", shown.sizing.minProfit < 0 ? "border-destructive/30 bg-destructive/[0.05]" : "border-[hsl(var(--fresh)/.3)] bg-[hsl(var(--fresh)/.06)]")}>
-            <div className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{shown.sizing.minProfit < 0 ? "Possible loss / min of 2 outcomes" : "Min of 2 outcomes (est.)"}</div>
-            <div className="font-mono text-2xl font-bold" data-testid="text-calc-min">{signed(shown.sizing.minProfit)}</div>
-            <div className="mt-1 text-xs">
-              {shown.sizing.improvesWorstCase === undefined ? "Comparison to unhedged min unavailable." : shown.sizing.improvesWorstCase
-                ? <>Improves on the unhedged 2-outcome min of {money(shown.sizing.unhedgedWorstCase)}.</>
-                : <span className="text-destructive">Does not improve the unhedged 2-outcome min of {money(shown.sizing.unhedgedWorstCase)}.</span>}
-            </div>
-          </div>
-          <dl className="space-y-1 font-mono text-xs">
-            {([["Buy contracts", num(shown.sizing.contracts)], ["At price", `${(shown.sizing.contractPrice * 100).toFixed(1)}c`], ["Contract cost", money(shown.sizing.contractCost)], ["Fee estimate", money(shown.sizing.feeEstimate)], ["Hedge outlay", money(shown.sizing.hedgeOutlay)], ["Total outlay", money(shown.sizing.totalOutlay)], ["Net if book wins", signed(shown.sizing.netIfSportsbookWins)], ["Net if Kalshi wins", signed(shown.sizing.netIfKalshiWins)], ["ROI est.", pct(shown.sizing.roiPct)]] as [string, ReactNode][]).map(([k, v]) => (
-              <div key={k} className="flex justify-between"><dt className="text-muted-foreground">{k}</dt><dd className="tnum">{v}</dd></div>
-            ))}
-          </dl>
-          {shown.sizing.liquidityLimited && <p className="rounded-md border border-destructive/40 bg-destructive/[0.08] px-2.5 py-2 text-xs font-bold text-destructive" data-testid="status-calc-liquidity">Liquidity limited: saved depth cannot cover this full stake. The hedge is partial.</p>}
-          <p className="text-[11px] text-muted-foreground">Covers only the two win outcomes; voids, postponements, rule mismatches and fill slippage are excluded. Research estimate only. Verify live prices, depth, fees and both rule sets before doing anything.</p>
+          <HedgeResultBody sizing={shown.sizing} warning={shown.warning} coverageWarning={shown.coverageWarning} researchState={shown.researchState} riskAudit={shown.riskAudit} />
         </div>
       )}
     </aside>

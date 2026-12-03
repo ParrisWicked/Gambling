@@ -11,8 +11,9 @@ from .arb_alert_bot import (
     _american_price, _as_utc_datetime, _event_is_pre_game, _safe_error,
     classify_quote_freshness,
 )
-from .hedging import optimize_new_pair
-from .kalshi import SERIES, MAX_ORDERBOOKS, SNAPSHOT_SECONDS, buy_offer, number
+from .ladder_math import optimize_ladder
+from .kalshi import SERIES, MAX_ORDERBOOKS, SNAPSHOT_SECONDS, buy_offer, buy_ladder, number, strict_time
+from .settlement_review import COMPLETION
 from .kalshi_matching import game_key, match_market
 
 
@@ -41,7 +42,9 @@ def sportsbook_quotes(event, books, now):
                 if key in best and price <= best[key]["price"]:
                     continue
                 raw_time = next((v for v in (out.get("last_update"), market.get("last_update"), event.get("last_update")) if v is not None and str(v).strip()), None)
-                parsed = _as_utc_datetime(raw_time)
+                parsed = strict_time(raw_time)
+                if not parsed:
+                    fresh = "unknown"
                 best[key] = {"book": book["key"], "team": out["name"], "price": price,
                              "freshness": fresh, "quoteTime": parsed.isoformat() if parsed else None}
     return list(best.values())
@@ -56,6 +59,7 @@ def scan_sport(client, conn, sport, events, books=NJ_BOOKS, now=None):
     matched = 0
     saved = 0
     status = "ok"
+    inserted = []
     try:
         series = client.series(sport)
         if series.get("fee_type") not in ("quadratic", "quadratic_with_maker_fees"):
@@ -90,23 +94,31 @@ def scan_sport(client, conn, sport, events, books=NJ_BOOKS, now=None):
         for event, market, yes_team, quotes in matches[:MAX_ORDERBOOKS]:
             try:
                 orderbook, received = client.orderbook(market["ticker"])
+                received = strict_time(received)
+                if not received:
+                    raise ValueError("Orderbook receipt timestamp has no verified timezone.")
                 if _as_utc_datetime(event["commence_time"]) <= received:
                     continue
                 matched += 1
                 for quote in quotes:
                     side = "no" if quote["team"] == yes_team else "yes"
-                    offer = buy_offer(orderbook, side)
-                    if not offer:
+                    ladder = buy_ladder(orderbook, side)
+                    if not ladder["levels"]:
                         continue
+                    offer = {"ask": number(ladder["levels"][0]["ask"]),
+                             "available": sum(l["available"] for l in ladder["levels"])}
+                    if not ladder["complete"]:
+                        note.extend(ladder["issues"])
                     opposite_offer = buy_offer(orderbook, "yes" if side == "no" else "no")
-                    sized = optimize_new_pair(
-                        TOTAL_STAKE, quote["price"], offer["ask"], offer["available"],
-                        multiplier, ROUND_STAKE_TO_NEAREST,
+                    sized = optimize_ladder(
+                        TOTAL_STAKE, quote["price"], ladder,
+                        multiplier, ROUND_STAKE_TO_NEAREST, series["fee_type"],
                     )
                     if sized is None:
                         continue
                     payload = {
                         "eventId": str(event["id"]), "sport": sport,
+                        "ladder": ladder, "evidenceSchema": 2,
                         "sourceCapturedAt": observed.isoformat(),
                         "matchup": f"{event['away_team']} @ {event['home_team']}",
                         "startTime": event["commence_time"], "observedAt": received.isoformat(),
@@ -124,21 +136,24 @@ def scan_sport(client, conn, sport, events, books=NJ_BOOKS, now=None):
                         "snapshotExpiresAt": (received + timedelta(seconds=SNAPSHOT_SECONDS)).isoformat(),
                         "classification": "potential_arbitrage" if sized["minProfit"] > 0 and sized["roiPct"] >= MIN_ROI_PCT else "hedge",
                         "settlementStatus": "review_required", "sizing": sized,
-                        "warning": "Conditional two-outcome estimate only. Verify current odds, limits, fees, full contract terms and sportsbook settlement rules. Pushes, voids, cancellations, postponements and fair-price settlement are not covered. REST receipt time is not a quote-update timestamp; fills are not guaranteed.",
+                        "warning": "Conditional saved-depth simulation only. REST receipt time is not a quote-update timestamp; fills are not guaranteed. " + COMPLETION,
                     }
                     # Quotes changing creates a distinct historical estimate; rereads
                     # of identical offers update a single observation.
                     canonical = json.dumps([
                         sport, str(event["id"]), quote["book"], quote["team"], quote["price"],
-                        market["ticker"], side, str(offer["ask"]), offer["available"], str(multiplier),
+                        quote["quoteTime"], quote["freshness"],
+                        market["ticker"], side, ladder, str(multiplier), series["fee_type"],
+                        received.isoformat(), observed.isoformat(),
+                        market["rules_primary"], market["rules_secondary"], terms,
                     ], separators=(",", ":"))
                     fingerprint = hashlib.sha256(canonical.encode()).hexdigest()
                     conn.execute(
                         """INSERT INTO hedge_comparisons(fingerprint,sport,observed_at,payload)
-                        VALUES(?,?,?,?) ON CONFLICT(fingerprint) DO UPDATE SET
-                        observed_at=excluded.observed_at,payload=excluded.payload""",
+                        VALUES(?,?,?,?) ON CONFLICT(fingerprint) DO NOTHING""",
                         (fingerprint, sport, received.isoformat(), json.dumps(payload, allow_nan=False)),
                     )
+                    inserted.append(fingerprint)
                     saved += 1
             except Exception as exc:
                 note.append(_safe_error(exc)[:200])
@@ -152,5 +167,12 @@ def scan_sport(client, conn, sport, events, books=NJ_BOOKS, now=None):
         VALUES(?,?,?,?,?,?)""",
         (observed.isoformat(), sport, status, matched, saved, message),
     )
+    # Final scan-wide coverage accompanies every saved row, including failures
+    # occurring after an earlier market was captured.
+    coverage = f"{sport}: {status}. {message}"
+    for fingerprint in inserted:
+        conn.execute("""UPDATE hedge_comparisons SET payload=json_set(payload,'$.coverageWarning',?)
+                        WHERE fingerprint=? AND json_extract(payload,'$.coverageWarning') IS NULL""",
+                     (coverage, fingerprint))
     conn.commit()
     print(f"[KALSHI] {sport}: {status} | {matched} markets | {saved} comparisons | {message}")

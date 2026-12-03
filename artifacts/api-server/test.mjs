@@ -8,7 +8,10 @@ const dir = await mkdtemp(join(tmpdir(), "manual-scan-tests-"));
 try {
   const outfile = join(dir, "test.cjs");
   await build({
-    entryPoints: ["tests/manual-scan.test.ts"], bundle: true, platform: "node",
+    stdin: {
+      contents: `import "./tests/manual-scan.test.ts"; import "./tests/hedges.test.ts"; import "./tests/comparison-export.test.ts";`,
+      resolveDir: process.cwd(), sourcefile: "offline-tests.ts",
+    }, bundle: true, platform: "node",
     format: "cjs", outfile, logLevel: "warning",
   });
   const result = spawnSync(process.execPath, ["--test", outfile], { stdio: "inherit" });

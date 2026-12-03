@@ -8,8 +8,12 @@
 import type { HedgeComparisonClassification } from './hedgeComparisonClassification';
 import type { HedgeComparisonContractSide } from './hedgeComparisonContractSide';
 import type { HedgeComparisonQuoteStatus } from './hedgeComparisonQuoteStatus';
+import type { HedgeComparisonResearchState } from './hedgeComparisonResearchState';
 import type { HedgeComparisonSettlementStatus } from './hedgeComparisonSettlementStatus';
 import type { HedgeSizing } from './hedgeSizing';
+import type { OrderbookLadder } from './orderbookLadder';
+import type { SettlementReview } from './settlementReview';
+import type { SettlementScenario } from './settlementScenario';
 
 export interface HedgeComparison {
   id: number;
@@ -19,6 +23,7 @@ export interface HedgeComparison {
   matchup: string;
   startTime: string;
   observedAt: string;
+  sourceCapturedAt?: string;
   sportsbook: string;
   sportsbookTeam: string;
   americanOdds: number;
@@ -42,4 +47,10 @@ export interface HedgeComparison {
   quoteStatus: HedgeComparisonQuoteStatus;
   warning: string;
   sizing: HedgeSizing;
+  ladder?: OrderbookLadder;
+  coverageWarning?: string;
+  evidenceVersion?: string;
+  review?: SettlementReview;
+  researchState?: HedgeComparisonResearchState;
+  riskAudit?: SettlementScenario[];
 }

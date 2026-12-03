@@ -16,5 +16,8 @@ export interface KalshiStatus {
   /** @nullable */
   lastScanAt: string | null;
   message: string;
+  comparisonsTotal?: number;
+  comparisonsShown?: number;
+  comparisonLimitReached?: boolean;
   runs: KalshiScanRun[];
 }

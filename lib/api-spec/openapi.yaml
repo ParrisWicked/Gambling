@@ -96,6 +96,25 @@ paths:
           description: Owner required
         "503":
           description: Export unavailable
+  /scanner/hedges/review:
+    post:
+      operationId: saveSettlementReview
+      summary: Save owner settlement evidence and explicit approval without scanning
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SettlementReviewInput" }
+      responses:
+        "200":
+          description: Versioned owner review
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SettlementReview" }
+        "400": { description: Invalid or changed evidence }
+        "401": { description: Sign-in required }
+        "403": { description: Owner required }
+        "503": { description: Review unavailable }
   /scanner/hedges/calculate:
     post:
       operationId: calculateScannerHedge
@@ -367,6 +386,66 @@ components:
         comparisonId: { type: integer, minimum: 1 }
         sportsbookStake: { type: number, minimum: 0.01, maximum: 100000 }
         sportsbookOdds: { type: integer, minimum: -100000, maximum: 100000 }
+        requestedContracts: { type: integer, minimum: 1, maximum: 10000 }
+    AskLevel:
+      type: object
+      required: [ask, available]
+      properties:
+        ask: { type: string }
+        available: { type: integer }
+    OrderbookLadder:
+      type: object
+      required: [levels, complete, issues, depthLimit, provenance]
+      properties:
+        levels:
+          type: array
+          items: { $ref: "#/components/schemas/AskLevel" }
+        complete: { type: boolean }
+        issues:
+          type: array
+          items: { type: string }
+        depthLimit: { type: integer }
+        provenance: { type: string }
+    LevelAllocation:
+      type: object
+      required: [ask, available, contracts, cost, modelFee]
+      properties:
+        ask: { type: string }
+        available: { type: integer }
+        contracts: { type: integer }
+        cost: { type: string }
+        modelFee: { type: string }
+    SettlementReviewInput:
+      type: object
+      required: [comparisonId, evidenceVersion, evidence, compatible, approve]
+      properties:
+        comparisonId: { type: integer, minimum: 1 }
+        evidenceVersion: { type: string, maxLength: 64 }
+        evidence:
+          type: object
+          additionalProperties: { type: string, maxLength: 6000 }
+        compatible: { type: boolean }
+        approve: { type: boolean }
+    SettlementReview:
+      type: object
+      required: [evidenceVersion, evidence, compatible, approved, reviewedAt, reviewer, status]
+      properties:
+        evidenceVersion: { type: string }
+        evidence:
+          type: object
+          additionalProperties: { type: string }
+        compatible: { type: boolean }
+        approved: { type: boolean }
+        reviewedAt: { type: string }
+        reviewer: { type: string }
+        status: { type: string, enum: [candidate, owner_rules_reviewed, incompatible] }
+    SettlementScenario:
+      type: object
+      required: [scenario, net, assumption]
+      properties:
+        scenario: { type: string }
+        net: { type: number }
+        assumption: { type: string }
     HedgeCalculation:
       type: object
       required: [comparisonId, americanOdds, sizing, quoteStatus, snapshotExpiresAt, warning]
@@ -377,6 +456,11 @@ components:
         sizing: { $ref: "#/components/schemas/HedgeSizing" }
         quoteStatus: { type: string, enum: [snapshot, stale, unknown] }
         warning: { type: string }
+        coverageWarning: { type: string }
+        researchState: { type: string }
+        riskAudit:
+          type: array
+          items: { $ref: "#/components/schemas/SettlementScenario" }
     HedgeSizing:
       type: object
       required: [sportsbookStake, contracts, contractPrice, contractCost, feeEstimate, hedgeOutlay, totalOutlay, netIfSportsbookWins, netIfKalshiWins, minProfit, roiPct, unhedgedWorstCase, liquidityLimited]
@@ -395,6 +479,19 @@ components:
         unhedgedWorstCase: { type: number }
         liquidityLimited: { type: boolean }
         improvesWorstCase: { type: boolean }
+        requestedContracts: { type: integer }
+        filledContracts: { type: integer }
+        unfilledContracts: { type: integer }
+        allocations:
+          type: array
+          items: { $ref: "#/components/schemas/LevelAllocation" }
+        vwap: { type: number }
+        slippageCents: { type: number }
+        modelFee: { type: number }
+        feeVersion: { type: string }
+        feeNote: { type: string }
+        depthComplete: { type: boolean }
+        fullySized: { type: boolean }
     KalshiStatus:
       type: object
       required: [supportedSports, snapshotSeconds, maxOrderbooksPerSport, requiresTradingKey, status, lastScanAt, message, runs]
@@ -408,6 +505,9 @@ components:
         status: { type: string }
         lastScanAt: { type: ["string", "null"] }
         message: { type: string }
+        comparisonsTotal: { type: integer }
+        comparisonsShown: { type: integer }
+        comparisonLimitReached: { type: boolean }
         runs:
           type: array
           items: { $ref: "#/components/schemas/KalshiScanRun" }
@@ -433,6 +533,7 @@ components:
         matchup: { type: string }
         startTime: { type: string }
         observedAt: { type: string }
+        sourceCapturedAt: { type: string }
         sportsbook: { type: string }
         sportsbookTeam: { type: string }
         americanOdds: { type: integer }
@@ -451,10 +552,18 @@ components:
         contractTermsUrl: { type: string }
         snapshotExpiresAt: { type: string }
         classification: { type: string, enum: [potential_arbitrage, hedge] }
-        settlementStatus: { type: string, enum: [review_required] }
+        settlementStatus: { type: string, enum: [review_required, owner_rules_reviewed, incompatible] }
         quoteStatus: { type: string, enum: [snapshot, stale, unknown] }
         warning: { type: string }
         sizing: { $ref: "#/components/schemas/HedgeSizing" }
+        ladder: { $ref: "#/components/schemas/OrderbookLadder" }
+        coverageWarning: { type: string }
+        evidenceVersion: { type: string }
+        review: { $ref: "#/components/schemas/SettlementReview" }
+        researchState: { type: string, enum: [candidate, owner_rules_reviewed, incompatible, hedge_only] }
+        riskAudit:
+          type: array
+          items: { $ref: "#/components/schemas/SettlementScenario" }
     ScannerSummary:
       type: object
       required: [totalScans, eventsObserved, opportunitiesDetected, alertsSent, errors, creditsUsed, creditsRemaining, lastScanAt]
@@ -545,6 +654,7 @@ components:
         kind: { type: string, enum: [market, book_arb, kalshi] }
         freshness: { type: string, enum: [FRESH, STALE, UNKNOWN] }
         values: { $ref: "#/components/schemas/SheetValues" }
+        comparison: { $ref: "#/components/schemas/HedgeComparison" }
     ComparisonSheet:
       type: object
       required: [generatedAt, columns, rows, notes, alertHistory, scans]

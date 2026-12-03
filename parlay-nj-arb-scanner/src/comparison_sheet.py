@@ -14,13 +14,15 @@ from .cross_platform_data import quote_status
 from .sheet_columns import BOOKS, columns
 from .sheet_math import audit
 from .store import connect_store
+from .settlement_review import project_review, COMPLETION
 
 MAX_ROWS = 10000
-NOTE = ("HISTORICAL saved snapshots, not live executable prices. *Guaranteed Min Net means "
+NOTE = ("HISTORICAL saved snapshots, not live executable prices. *Conditional Min Net means "
         "MIN of the two modeled normal-settlement outcomes only, not a guarantee. "
         "Net outcomes are conservatively floored to whole cents. "
-        "Verify current odds, limits, fees and settlement rules. Pushes, voids, cancellations, "
-        "postponements and fair-price settlement are excluded. Blank values were not retained "
+         "Push/void stress losses are separate from the two normal outcomes, not a guarantee. "
+         "Kalshi workbook rows are locked snapshots; use the app for ladder what-if changes. "
+         + COMPLETION + " Blank values were not retained "
         "or are not applicable. Book quote A/B refer to the named event sides; audit legs "
         "are identified separately. Only selected legs receive a stake, not every quoted book.")
 
@@ -224,6 +226,10 @@ def read_sheet(event_id=None, db_path=None, now=None):
                                "STALE" if status == "stale" else "UNKNOWN")
                 source = snapshots.get((comp["sport"], comp["eventId"], comp.get("sourceCapturedAt")))
                 sized, v = comp["sizing"], row["values"]
+                review = project_review(conn, saved["id"], comp)
+                row["comparison"] = {**comp, "id": saved["id"], "fingerprint": saved["fingerprint"],
+                                     "quoteStatus": status, **review,
+                                     "coverageWarning": comp.get("coverageWarning", "Legacy scan coverage unavailable.")}
                 add_quotes(row, source[1].get("h2h") if source else None,
                            [(comp["sportsbook"], comp["sportsbookTeam"], sized["sportsbookStake"])])
                 dec = american_to_decimal(comp["americanOdds"])
@@ -232,9 +238,30 @@ def read_sheet(event_id=None, db_path=None, now=None):
                          leg_b_book="Kalshi", leg_b_pick=comp["contractSide"].upper() + ": " + comp["contractQuestion"],
                          leg_b_decimal=1, leg_b_stake=0, ticker=comp["ticker"],
                          contractSide=comp["contractSide"].upper(), bestBidCents=comp.get("bestBidCents"),
-                         vwapCents=comp["contractPrice"] * 100, depth=comp["availableContracts"],
+                          vwapCents=sized.get("vwap", comp["contractPrice"]) * 100, depth=comp["availableContracts"],
                          contracts=sized["contracts"], feeFactor=.07, feeMultiplier=comp["feeMultiplier"],
                          contractCost=sized["contractCost"], fee=sized["feeEstimate"])
+                v.update(
+                    requestedContracts=sized.get("requestedContracts"),
+                    filledContracts=sized.get("filledContracts", sized["contracts"]),
+                    unfilledContracts=sized.get("unfilledContracts"),
+                    slippageCents=sized.get("slippageCents"),
+                    modelFee=sized.get("modelFee"),
+                    feeEvidence=sized.get("feeNote", "Legacy single-level fee estimate; no ladder reconstruction."),
+                    ladderEvidence=json.dumps(comp.get("ladder"), separators=(",", ":")) if comp.get("ladder") else "Legacy single-level only",
+                    allocations=json.dumps(sized.get("allocations"), separators=(",", ":")) if sized.get("allocations") else None,
+                    coverageWarning=comp.get("coverageWarning", "Legacy scan coverage unavailable."),
+                    researchState=review["researchState"],
+                    evidenceVersion=review["evidenceVersion"],
+                    reviewEvidence=json.dumps(review.get("review"), separators=(",", ":")) if review.get("review") else "Not reviewed",
+                    riskAudit=json.dumps(review["riskAudit"], separators=(",", ":")),
+                    riskMin=min(s["net"] for s in review["riskAudit"]),
+                )
+                if review["settlementStatus"] != "review_required":
+                    v["badges"] = "HISTORICAL"
+                v["badges"] += " | " + review["researchState"].upper()
+                if not comp.get("ladder") or not sized.get("fullySized"):
+                    v["badges"] += " | DEPTH UNVERIFIED"
                 v["bestPair"] = best_pairs.get(((comp["sport"], comp["eventId"], comp.get("sourceCapturedAt")), "h2h"))
                 v["settlement"] += " " + comp["rulesPrimary"] + " " + comp["rulesSecondary"]
                 if status == "snapshot":

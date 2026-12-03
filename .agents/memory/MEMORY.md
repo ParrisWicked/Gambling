@@ -6,3 +6,4 @@
 - [Credit reserve trust](credit-reserve-trust.md) — partial results from a failed scan cannot prove its final balance; newer quota must postdate the failure.
 - [App Storage backup authentication](app-storage-backup-auth.md) — verify SDK major upgrades against Replit sidecar auth; SDK 9 project discovery failed where SDK 7 worked.
 - [Shared spending ledger](spending-ledger.md) — all paid requests reserve before I/O; uncertain spend needs audited reconcile; no CLI bypass flags.
+- [Settlement review boundary](settlement-review-boundary.md) — owner rule approval is a human assumption, not proof of profitable push/void outcomes or executable prices.

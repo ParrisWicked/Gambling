@@ -14,6 +14,16 @@ SERIES = {"basketball_nba": "KXNBAGAME", "icehockey_nhl": "KXNHLGAME"}
 MAX_MARKET_PAGES = 2
 MAX_ORDERBOOKS = 4  # per sport, each explicitly requested scan pass
 SNAPSHOT_SECONDS = 30
+BOOK_DEPTH = 100
+
+
+def strict_time(value):
+    """Never infer a timezone for financial evidence."""
+    try:
+        dt = value if isinstance(value, datetime) else datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        return dt.astimezone(timezone.utc) if dt.tzinfo and dt.utcoffset() is not None else None
+    except (ValueError, TypeError, OverflowError):
+        return None
 
 
 def number(value) -> Decimal:
@@ -89,8 +99,49 @@ class KalshiClient:
     def orderbook(self, ticker):
         if not re.fullmatch(r"[A-Z0-9-]{1,150}", ticker):
             raise ValueError("Invalid Kalshi market ticker.")
-        result = self._get("/markets/" + ticker + "/orderbook", {"depth": 1})
+        result = self._get("/markets/" + ticker + "/orderbook", {"depth": BOOK_DEPTH})
         return result, datetime.now(timezone.utc)
+
+
+def buy_ladder(payload, side):
+    """Convert opposite bids to ascending executable asks, bounded to 100 levels.
+
+    Duplicate prices are ambiguous aggregated depth, not additional liquidity.
+    Retain the smaller quantity and flag the entire response as incomplete.
+    """
+    if side not in ("yes", "no"):
+        raise ValueError("Contract side must be yes or no.")
+    fp = payload.get("orderbook_fp")
+    if not isinstance(fp, dict):
+        raise ValueError("Kalshi fixed-point orderbook is missing.")
+    raw = fp.get("no_dollars" if side == "yes" else "yes_dollars")
+    if not isinstance(raw, list):
+        raise ValueError("Kalshi orderbook levels are missing.")
+    levels, issues = {}, []
+    if len(raw) >= BOOK_DEPTH:
+        issues.append("100-level cap reached; additional depth is unknown.")
+    for item in raw[:BOOK_DEPTH]:
+        try:
+            if not isinstance(item, (list, tuple)) or len(item) != 2:
+                raise ValueError()
+            bid, size = number(item[0]), number(item[1])
+            if not 0 < bid < 1 or size <= 0 or size > 1000000000:
+                raise ValueError()
+            if bid != bid.quantize(Decimal(".0001")) or size != size.quantize(Decimal(".01")):
+                raise ValueError()
+            ask, count = Decimal(1) - bid, int(size)
+            if ask in levels:
+                issues.append("Duplicate price level; smaller depth retained.")
+                levels[ask] = min(levels[ask], count)
+            else:
+                levels[ask] = count
+        except (ValueError, InvalidOperation):
+            issues.append("Malformed level discarded; depth is incomplete.")
+    return {
+        "levels": [{"ask": str(p), "available": n} for p, n in sorted(levels.items()) if n > 0],
+        "complete": not issues, "issues": list(dict.fromkeys(issues)),
+        "depthLimit": BOOK_DEPTH, "provenance": "public_rest_opposite_bids",
+    }
 
 
 def buy_offer(payload, side):

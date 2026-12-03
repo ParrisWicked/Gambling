@@ -135,4 +135,7 @@ truth—this dashboard does not convert or replace the scanner database.
 
 ## Spending limits
 
+Saved Kalshi depth simulation, conservative fees, settlement review and export
+limitations are documented in [LADDER_REVIEW.md](LADDER_REVIEW.md).
+
 Every paid scan (dashboard, `--once`, continuous) shares one persistent cooldown, rolling-day limit and monthly request/credit budget. Before the first paid scan, record your verified provider usage with `python -m src.spending reconcile`. See `SPENDING.md`.

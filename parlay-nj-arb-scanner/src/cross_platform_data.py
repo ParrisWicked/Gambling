@@ -3,21 +3,28 @@
 import argparse
 import json
 import sqlite3
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from .arb_alert_bot import MAX_QUOTE_AGE_SECONDS, _as_utc_datetime, _safe_error, runtime_path
 from .hedging import hedge_existing
-from .kalshi import SERIES, SNAPSHOT_SECONDS, MAX_ORDERBOOKS
+from .kalshi import SERIES, SNAPSHOT_SECONDS, MAX_ORDERBOOKS, strict_time
+from .ladder_math import hedge_ladder, validate_fee
+from .settlement_review import project_review
 from .store import connect_store
+
+MAX_COMPARISON_BYTES = 8 * 1024 * 1024
 
 
 def quote_status(payload, now):
-    start = _as_utc_datetime(payload["startTime"])
-    deadline = _as_utc_datetime(payload["snapshotExpiresAt"])
-    if not start or start <= now or not deadline or deadline <= now:
+    start = strict_time(payload.get("startTime"))
+    deadline = strict_time(payload.get("snapshotExpiresAt"))
+    if (start and start <= now) or (deadline and deadline <= now):
         return "stale"
-    quote = _as_utc_datetime(payload.get("sportsbookQuoteTime"))
+    received = strict_time(payload.get("observedAt"))
+    if not start or not deadline or not received or received > now or deadline <= received or deadline > received + timedelta(seconds=SNAPSHOT_SECONDS):
+        return "unknown"
+    quote = strict_time(payload.get("sportsbookQuoteTime"))
     if not quote or payload["sportsbookFreshness"] != "fresh":
         return "unknown"
     age = (now - quote).total_seconds()
@@ -36,6 +43,7 @@ def read_cross_platform(conn=None, now=None):
             "status": "not_scanned", "lastScanAt": None,
             "message": "No Kalshi comparisons saved yet. The next explicitly requested scan checks NBA/NHL game-winner markets. No trading key is needed.",
             "runs": [],
+            "comparisonsTotal": 0, "comparisonsShown": 0, "comparisonLimitReached": False,
         },
         "comparisons": [],
     }
@@ -53,16 +61,35 @@ def read_cross_platform(conn=None, now=None):
     if rows:
         result["kalshi"].update(status=rows[0]["status"], lastScanAt=rows[0]["ran_at"],
                                message=_safe_error(rows[0]["message"]))
+    result["kalshi"]["comparisonsTotal"] = conn.execute("SELECT COUNT(*) FROM hedge_comparisons").fetchone()[0]
+    evidence_bytes = 2
     for row in conn.execute("SELECT * FROM hedge_comparisons ORDER BY observed_at DESC,id DESC LIMIT 500"):
         payload = json.loads(row["payload"])
-        result["comparisons"].append({
+        projected = {
             **payload, "id": row["id"], "fingerprint": row["fingerprint"],
             "quoteStatus": quote_status(payload, now),
-        })
+            "coverageWarning": payload.get("coverageWarning", "Legacy capture: scan coverage not retained."),
+            **project_review(conn, row["id"], payload),
+        }
+        # Bound the serialized representation actually sent on stdout, including
+        # default JSON Unicode escaping. Never let valid stored evidence turn the
+        # whole dashboard into a maxBuffer failure.
+        size = len(json.dumps(projected, allow_nan=False).encode("utf-8")) + 2
+        if evidence_bytes + size > MAX_COMPARISON_BYTES:
+            continue
+        result["comparisons"].append(projected)
+        evidence_bytes += size
+    shown = len(result["comparisons"])
+    total = result["kalshi"]["comparisonsTotal"]
+    result["kalshi"].update(comparisonsShown=shown, comparisonLimitReached=shown < total)
+    if shown < total:
+        result["kalshi"]["message"] += (
+            f" Dashboard evidence is bounded: showing {shown} of {total} saved comparisons. "
+            "Use Sheet View with a selected event to inspect other saved evidence.")
     return result
 
 
-def calculate_saved(comparison_id, stake, db_path=None, now=None, sportsbook_odds=None):
+def calculate_saved(comparison_id, stake, db_path=None, now=None, sportsbook_odds=None, requested_contracts=None):
     path = Path(db_path or runtime_path("ARB_DB_PATH", "arb_scanner.db"))
     if not path.is_file():
         raise ValueError("No saved comparisons yet. Run a confirmed scan first.")
@@ -73,10 +100,19 @@ def calculate_saved(comparison_id, stake, db_path=None, now=None, sportsbook_odd
         if row is None:
             raise ValueError("Saved comparison not found.")
         payload = json.loads(row[0])
+        validate_fee(payload["feeType"], payload["feeMultiplier"])
         odds = payload["americanOdds"] if sportsbook_odds is None else sportsbook_odds
-        sized = hedge_existing(stake, odds, payload["contractPrice"],
-                               payload["availableContracts"], payload["feeMultiplier"])
+        if payload.get("ladder"):
+            sized = hedge_ladder(stake, odds, payload["ladder"], payload["feeMultiplier"],
+                                 payload["feeType"], requested_contracts)
+        else:
+            if requested_contracts is not None:
+                raise ValueError("Legacy single-level records do not support requested-contract edits.")
+            sized = hedge_existing(stake, odds, payload["contractPrice"],
+                                   payload["availableContracts"], payload["feeMultiplier"])
         return {"comparisonId": comparison_id, "americanOdds": int(odds), "sizing": sized,
+                **project_review(conn, comparison_id, payload, sized),
+                "coverageWarning": payload.get("coverageWarning", "Legacy capture: scan coverage not retained."),
                 "snapshotExpiresAt": payload["snapshotExpiresAt"],
                 "quoteStatus": quote_status(payload, now or datetime.now(timezone.utc)),
                 "warning": payload["warning"]}
@@ -89,9 +125,11 @@ if __name__ == "__main__":
     parser.add_argument("--comparison-id", type=int, required=True)
     parser.add_argument("--stake", required=True)
     parser.add_argument("--odds", type=int)
+    parser.add_argument("--contracts", type=int)
     args = parser.parse_args()
     try:
-        print(json.dumps(calculate_saved(args.comparison_id, args.stake, sportsbook_odds=args.odds), allow_nan=False))
+        print(json.dumps(calculate_saved(args.comparison_id, args.stake, sportsbook_odds=args.odds,
+                                        requested_contracts=args.contracts), allow_nan=False))
     except (ValueError, sqlite3.Error):
         print(json.dumps({"error": "Comparison unavailable or stake invalid. Use a saved comparison and $0.01–$100,000 with at most two decimals."}))
         raise SystemExit(2)

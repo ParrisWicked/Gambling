@@ -314,6 +314,11 @@ def init_db(db_path: str, *, allow_create: bool = True) -> sqlite3.Connection:
             # Existing stores start without a reconciliation checkpoint, so
             # paid scans stay blocked until an operator verifies usage.
             migrate_tables(conn)
+        if current_version < 7:
+            conn.execute("""CREATE TABLE IF NOT EXISTS settlement_reviews(
+                comparison_id INTEGER PRIMARY KEY REFERENCES hedge_comparisons(id),
+                payload TEXT NOT NULL
+            )""")
         conn.execute(
             """
             INSERT INTO schema_meta (key, value)

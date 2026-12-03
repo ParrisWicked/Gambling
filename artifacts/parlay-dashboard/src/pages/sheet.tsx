@@ -7,6 +7,7 @@ import { PageHead, EmptyPanel } from "@/components/shell";
 import { DownloadActions } from "@/components/download-actions";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ago } from "@/lib/scanner";
+import { WhatIfPanel } from "@/components/sheet-what-if";
 import { cn } from "@/lib/utils";
 
 type Pill = "selected" | "fresh" | "positive" | "bookarb" | "kalshi";
@@ -234,10 +235,11 @@ export default function SheetPage() {
               </tbody>
             </table>
           </div>
+          {selected && selected.kind === "kalshi" && <WhatIfPanel key={selected.id} row={selected} />}
           <div className="mt-3 space-y-1.5 text-[11px] text-muted-foreground" data-testid="text-sheet-footnotes">
-            <p><b className="text-accent">*</b> <b className="text-foreground">Guaranteed Min Net</b> is only the minimum of the two modeled settlement outcomes. It is never an unconditional guarantee: voids, pushes, rule mismatches, limits and price moves are excluded.</p>
+            <p><b className="text-accent">*</b> <b className="text-foreground">Conditional Min Net</b> is only the minimum of the two normal modeled settlement outcomes. Push/void stress losses appear separately in the risk audit. Neither value guarantees profit or execution.</p>
             <p>Kalshi REST receipt time is not proof of quote freshness. Rows marked HISTORICAL or REVIEW REQUIRED must not be treated as current.</p>
-            <p>Blank rounded stakes for quoted books that were not selected are intentional. The sheet does not recommend placing every listed bet. What-if editing lives in the exported Excel workbook.</p>
+            <p>Blank rounded stakes for quoted books that were not selected are intentional. The sheet does not recommend placing every listed bet. Select a Kalshi row for an on-page what-if hedge; it never alters the saved rows. Full what-if editing also lives in the exported Excel workbook.</p>
             {sheet.notes && <p className="whitespace-pre-wrap rounded bg-muted/60 px-3 py-2 text-foreground/80" data-testid="text-sheet-notes">{sheet.notes}</p>}
           </div>
         </>

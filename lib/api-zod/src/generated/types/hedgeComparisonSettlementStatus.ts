@@ -11,4 +11,6 @@ export type HedgeComparisonSettlementStatus = typeof HedgeComparisonSettlementSt
 
 export const HedgeComparisonSettlementStatus = {
   review_required: 'review_required',
+  owner_rules_reviewed: 'owner_rules_reviewed',
+  incompatible: 'incompatible',
 } as const;

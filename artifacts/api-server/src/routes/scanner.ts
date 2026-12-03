@@ -3,7 +3,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { resolve } from "node:path";
 import { existsSync } from "node:fs";
-import { GetScannerDashboardResponse, CalculateScannerHedgeBody, CalculateScannerHedgeResponse, GetBackupHealthResponse } from "@workspace/api-zod";
+import { GetScannerDashboardResponse, CalculateScannerHedgeBody, CalculateScannerHedgeResponse, GetBackupHealthResponse, SaveSettlementReviewBody, SaveSettlementReviewResponse } from "@workspace/api-zod";
 import { requireScannerAccess } from "../middlewares/scanner-access";
 
 const router: IRouter = Router();
@@ -22,7 +22,9 @@ async function snapshot(): Promise<unknown> {
     pending = execute("python", ["-m", "src.dashboard_data"], {
       cwd: project,
       timeout: 10000,
-      maxBuffer: 4 * 1024 * 1024,
+      // Comparison evidence is independently bounded to 8 MiB by Python.
+      // Leave room for the pre-existing opportunity/scanner projections.
+      maxBuffer: 16 * 1024 * 1024,
     }).then(({ stdout }) => {
       const data = GetScannerDashboardResponse.parse(JSON.parse(stdout));
       return data;
@@ -68,10 +70,12 @@ router.post("/scanner/hedges/calculate", requireScannerAccess, async (req, res):
   }
   try {
     if (!project) throw new Error("Scanner unavailable");
-    const { stdout } = await execute("python", [
+    const args = [
       "-m", "src.cross_platform_data", "--comparison-id", String(parsed.data.comparisonId),
       "--stake", String(parsed.data.sportsbookStake), "--odds", String(parsed.data.sportsbookOdds),
-    ], { cwd: project, timeout: 10000, maxBuffer: 128 * 1024 });
+    ];
+    if (parsed.data.requestedContracts !== undefined) args.push("--contracts", String(parsed.data.requestedContracts));
+    const { stdout } = await execute("python", args, { cwd: project, timeout: 10000, maxBuffer: 128 * 1024 });
     res.json(CalculateScannerHedgeResponse.parse(JSON.parse(stdout)));
   } catch (error) {
     if ((error as { code?: number }).code === 2) {
@@ -80,6 +84,35 @@ router.post("/scanner/hedges/calculate", requireScannerAccess, async (req, res):
     }
     req.log.error("Unable to calculate saved-snapshot hedge");
     res.status(503).json({ error: "Hedge calculator is unavailable. No scan or trade was attempted." });
+  }
+});
+
+router.post("/scanner/hedges/review", requireScannerAccess, async (req, res): Promise<void> => {
+  const parsed = SaveSettlementReviewBody.safeParse(req.body);
+  if (!parsed.success || !Number.isSafeInteger(parsed.data.comparisonId) ||
+      JSON.stringify(parsed.data).length > 60000) {
+    res.status(400).json({ error: "Complete the settlement checklist within the evidence limits." });
+    return;
+  }
+  try {
+    if (!project) throw new Error("Scanner unavailable");
+    // Evidence travels on stdin, not a shell command or command-line argument.
+    const stdout = await new Promise<string>((accept, reject) => {
+      const child = execFile("python", ["-m", "src.settlement_review", "--reviewer",
+        res.locals.scannerPrincipal.subject], {
+        cwd: project, timeout: 10000, maxBuffer: 256 * 1024,
+      }, (error, output) => error ? reject(error) : accept(output));
+      child.stdin?.on("error", () => { /* Process failure is handled by callback. */ });
+      child.stdin?.end(JSON.stringify(parsed.data));
+    });
+    res.json(SaveSettlementReviewResponse.parse(JSON.parse(stdout)));
+  } catch (error) {
+    if ((error as { code?: number }).code === 2) {
+      res.status(400).json({ error: "Evidence is incomplete or changed. Reload and review every rule." });
+      return;
+    }
+    req.log.error("Unable to save settlement review");
+    res.status(503).json({ error: "Settlement review could not be saved. No scan or trade was attempted." });
   }
 });
 

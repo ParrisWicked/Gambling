@@ -13,7 +13,9 @@ platforms settling as assumed. It is **not guaranteed or verified arbitrage**.
 Read current odds, limits, orderbook depth, eligibility, fees, and full settlement
 terms before relying on anything. Cancellations, fair-price settlement,
 postponements, voids, pushes, overtime differences and execution risk can change
-the result; these alternate states are not modeled.
+the result; separate stress scenarios now expose possible push/void losses.
+See [LADDER_REVIEW.md](LADDER_REVIEW.md) for current fee specifications, reserve
+assumptions, the versioned owner checklist and completion requirements.
 
 ## How data is collected
 
@@ -56,8 +58,10 @@ of an entire scan.
 - Kalshi returns bids, not asks. To buy YES the modeled ask is `1 - NO bid`;
   to buy NO it is `1 - YES bid`. Last trades and displayed same-side bids are
   never used as executable purchase prices.
-- Size is limited to whole contracts at the single best ask level. Fractional
-  depth is floored. No larger fill, maker rebate, or price improvement is assumed.
+- New captures retain up to 100 ask levels and consume cheapest first. Whole-contract
+  depth is floored per level; duplicates/malformed levels and capped books remain
+  incomplete. Legacy snapshots retain single-level limitations. No maker rebate
+  or price improvement is assumed.
   Sizing is additionally capped at 10,000 contracts per estimate.
 - The scanner supports the series' reported `quadratic` and
   `quadratic_with_maker_fees` **taker** schedules. Raw fee:
@@ -65,8 +69,12 @@ of an entire scan.
   Unsupported or missing fee metadata produces an error, never a zero-fee guess.
   Fee waivers are not assumed. Broker-specific, funding and withdrawal costs
   are not modeled.
-- Purchase cost and estimated fee are each rounded **up to cents**, conservatively.
-  Actual exchange rounding may be finer. Net payouts are rounded down to cents.
+- New ladder model fees are summed per execution price, never at VWAP. The
+  conservative fee reserve bounds micro-dollar rounding per 0.01-contract fill
+  and adds a cent per consumed level for balance rounding without rebates.
+  Purchase cost and total fee reserve are rounded **up to cents**. The exact
+  assumption and original series schedule accompany each result. Net payouts
+  are rounded down to cents; legacy estimates retain their original limitations.
 - New-pair sizing searches feasible whole contracts and adjacent rounded
   sportsbook stakes within the $100 total-outlay budget, choosing the largest
   minimum two-outcome net. It can use less than the budget. A positive minimum
@@ -74,8 +82,9 @@ of an entire scan.
   are hedges, not claims of profit.
 - Existing-bet calculation uses the actual stake **and actual American odds**
   entered by the owner. If sportsbook decimal odds are `d`, a gross-balanced
-  hedge needs about `stake × d` contracts. Adjacent integers (limited to saved
-  depth) are compared after fees. It displays both outcomes and whether the
+  hedge targets the ceiling of `stake × d` contracts, or an explicit what-if
+  target, across saved levels. It shows requested/filled/unfilled contracts,
+  allocations, VWAP and slippage. It displays both outcomes and whether the
   minimum improves on losing the original stake without a hedge. A negative
   result is a possible loss, not arbitrage.
 
@@ -99,8 +108,9 @@ Unknown sportsbook timestamps remain unknown.
 The dashboard retains up to 500 saved comparison rows and the last 20 Kalshi
 scan entries. Original timestamps persist across reads. Calculations on old
 snapshots are explicitly labeled; they do not refresh prices. Personal placed-bet
-inputs and calculator results are not saved. Repeated identical quotes update one
-observation; changes in prices, liquidity or fee multiplier create a new snapshot.
+inputs and calculator results are not saved. Identical captures deduplicate, but
+new receipt/source timestamps, quote evidence, ladders, fees or rules create
+distinct observations rather than refreshing an old record.
 Schema 3 adds tables without replacing SQLite or deleting older results/limits.
 
 ## Official references
@@ -111,5 +121,5 @@ Schema 3 adds tables without replacing SQLite or deleting older results/limits.
 - [Fee schedule](https://kalshi.com/fee-schedule)
 - [Fee formula and rounding](https://kalshi.com/docs/kalshi-fee-schedule.pdf)
 
-Reviewed against the public documentation on December 2, 2026. Fees and product
+Reviewed against the public documentation on December 3, 2026. Fees and product
 rules can change; verify the current source.

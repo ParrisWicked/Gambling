@@ -36,7 +36,9 @@ import type {
   ManualScanInput,
   ManualScanStatus,
   ScannerDashboard,
-  ScannerError
+  ScannerError,
+  SettlementReview,
+  SettlementReviewInput
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
@@ -490,6 +492,94 @@ export function useExportComparisonCsv<TData = Awaited<ReturnType<typeof exportC
 
 
 
+
+export const getSaveSettlementReviewUrl = () => {
+
+
+
+
+  return `/api/scanner/hedges/review`
+}
+
+/**
+ * @summary Save owner settlement evidence and explicit approval without scanning
+ */
+export const saveSettlementReview = async (settlementReviewInput: SettlementReviewInput, options?: Parameters<typeof customFetch>[1]): Promise<SettlementReview> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<SettlementReview>(getSaveSettlementReviewUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(settlementReviewInput)
+  }
+);}
+
+
+
+
+
+export const getSaveSettlementReviewMutationKey = () => ['saveSettlementReview'] as const;
+
+export const getSaveSettlementReviewMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveSettlementReview>>, TError,SaveSettlementReviewMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof saveSettlementReview>>, TError,SaveSettlementReviewMutationVariables, TContext> => {
+
+const mutationKey = getSaveSettlementReviewMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof saveSettlementReview>>, SaveSettlementReviewMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  saveSettlementReview(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SaveSettlementReviewMutationResult = NonNullable<Awaited<ReturnType<typeof saveSettlementReview>>>
+    export type SaveSettlementReviewMutationBody = BodyType<SettlementReviewInput>
+    export type SaveSettlementReviewMutationError = ErrorType<void>
+    export type SaveSettlementReviewMutationVariables = {data: BodyType<SettlementReviewInput>}
+
+    /**
+ * @summary Save owner settlement evidence and explicit approval without scanning
+ */
+export const useSaveSettlementReview = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveSettlementReview>>, TError,SaveSettlementReviewMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof saveSettlementReview>>,
+        TError,
+        SaveSettlementReviewMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSaveSettlementReviewMutationOptions(options), queryClient);
+    }
 
 export const getCalculateScannerHedgeUrl = () => {
 

@@ -3,7 +3,8 @@
 Open **Sheet View** in the private dashboard, or click a card in Opportunities,
 Hedges or Overview. The chevron still expands its original detail panel.
 
-The sheet is a read-only view of saved SQLite observations. Opening it, filtering,
+The sheet preserves saved SQLite observations and offers separate unsaved ladder
+what-if calculations and explicit owner settlement review. Opening it, filtering,
 copying a row and downloading files do **not** request odds, spend provider credits,
 send webhooks, place wagers or automate accounts.
 
@@ -25,15 +26,16 @@ send webhooks, place wagers or automate accounts.
   `python -m src.store_backup migrate`. No scan is needed for migration.
   Schema 4 verified backups remain recoverable; restore adds the new empty table
   after verifying the original backup, and still imposes the full recovery hold.
-- All data is **HISTORICAL / REVIEW REQUIRED**, even if a saved timestamp is
+- All data is **HISTORICAL**, even if a saved timestamp is
   currently within the freshness window. Unknown timestamps are not fresh. A
   Kalshi REST receipt time does not prove when the exchange quote last changed;
-  those rows are **UNKNOWN** (or **STALE** once expired).
-- Kalshi's displayed “VWAP” is the saved executable price **at one best price
-  level**, not a sweep across multiple levels. Depth is that level's contract
-  count; best bid is unavailable in older captures. Fee estimates use the saved
-  multiplier and conservative taker-fee rounding.
-- The **Guaranteed Min Net ($)\*** label means only the minimum of the two
+  those rows are **UNKNOWN** (or **STALE** once expired). Settlement approval is
+  recorded separately; changed source rules/checklist evidence invalidate it.
+- New Kalshi captures show VWAP across the consumed available ladder, with
+  requested/filled/unfilled counts, allocations, slippage and fee evidence.
+  Legacy snapshots stay single-level. Coverage warnings, source/checklist
+  evidence and push/void stress scenarios accompany each exchange row.
+- The **Conditional Min Net ($)\*** label means only the minimum of the two
   modeled normal-settlement outcomes. It is **not an unconditional guarantee**:
   pushes, voids, cancellations, different settlement rules, book limits, fees
   and price movements can invalidate the comparison. Integer spreads carry a
@@ -57,14 +59,16 @@ Excel contains three tabs:
    match exports, because scans are not event-specific. Credit counters should
    not be interpreted as a scan's incremental credit cost.
 
-Yellow stake/contract cells are editable **what-if** inputs. Excel recalculates
-contract cost, estimated taker fee, outlay, both net outcomes, minimum net and ROI.
+Yellow **cash-arb stake** cells remain editable with dependent payout formulas.
+Kalshi workbook rows are protected static snapshot evidence. Use the app's Hedges
+or Sheet View calculator to edit stake, odds or requested contracts; XLSX contract
+costs/fees are not recalculated using an invalid quadratic formula at VWAP.
 Outlay includes only the selected cash stakes plus contract cost and fees.
 Net outcomes are conservatively floored to cents in both the grid and workbook;
 this can be a penny below an older opportunity card's nearest-cent estimate.
 Quote-matrix stake cells mirror the selected audit inputs. Other quoted books
-are alternatives, not additional bets. Contract validation is bounded by saved
-best-level depth. Larger/smaller hypothetical allocations do not refresh liquidity
+are alternatives, not additional bets. Hypothetical calculations consume saved
+available levels only. Larger/smaller allocations do not refresh liquidity
 or validate execution or settlement. Original historical warnings remain.
 
 CSV contains the same main comparison columns/values, without workbook formulas,
@@ -100,5 +104,9 @@ pnpm --filter @workspace/parlay-dashboard run typecheck
 Tests use synthetic quotes, temporary databases and mocked webhooks. They verify
 matrix capture, exact leg totals, min-net accounting, legacy missing values,
 staleness, read-only snapshots, migration/recovery holds, owner protection,
-real workbook structure, formula dependencies after stake/contract edits and
+real workbook structure, formula dependencies after cash-stake edits, protection
+against unsupported Kalshi workbook edits, and
 CSV formula-injection handling. They do not call paid odds APIs.
+
+See [LADDER_REVIEW.md](LADDER_REVIEW.md) for the fee reserve assumptions, official
+sources, versioned owner review requirements and manual completion checklist.

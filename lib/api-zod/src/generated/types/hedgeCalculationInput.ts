@@ -19,4 +19,9 @@ export interface HedgeCalculationInput {
      * @maximum 100000
      */
   sportsbookOdds: number;
+  /**
+     * @minimum 1
+     * @maximum 10000
+     */
+  requestedContracts?: number;
 }

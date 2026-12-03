@@ -9,9 +9,10 @@ try:
 except ImportError:  # Script execution: python src/arb_alert_bot.py
     from spending_schema import BUDGET_COLUMNS
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 RECOVERY_WINDOW = 24 * 60 * 60
 REQUIRED_COLUMNS = {
+    "settlement_reviews": {"comparison_id", "payload"},
     "event_snapshots": {"id", "event_id", "sport", "captured_at", "payload"},
     "schema_meta": {"key", "value"},
     "seen_arbs": {
@@ -101,10 +102,12 @@ def validate_store(conn, *, allow_previous=False):
     version = conn.execute(
         "SELECT value FROM schema_meta WHERE key='schema_version'"
     ).fetchone()
-    allowed = {SCHEMA_VERSION, 5, 4} if allow_previous else {SCHEMA_VERSION}
+    allowed = {SCHEMA_VERSION, 6, 5, 4} if allow_previous else {SCHEMA_VERSION}
     if version is None or int(version[0]) not in allowed:
         raise RuntimeError("Unsupported store schema; migrate with the matching scanner before backing up.")
     for table, required in REQUIRED_COLUMNS.items():
+        if int(version[0]) < 7 and table == "settlement_reviews":
+            continue
         if int(version[0]) == 4 and table == "event_snapshots":
             continue
         if int(version[0]) < 6 and table in BUDGET_COLUMNS:

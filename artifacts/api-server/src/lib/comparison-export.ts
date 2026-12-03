@@ -43,10 +43,8 @@ function formulas(row: ComparisonSheetRow, ref: (key: string) => string): Record
     minNet: `MIN(${r("netA")},${r("netB")})`,
     roi: `IF(${r("totalOutlay")}>0,${r("minNet")}/${r("totalOutlay")},0)`,
   };
-  if (row.kind === "kalshi") {
-    result.contractCost = `ROUNDUP(${r("contracts")}*${r("vwapCents")}/100,2)`;
-    result.fee = `ROUNDUP(${r("feeFactor")}*${r("feeMultiplier")}*${r("contracts")}*(${r("vwapCents")}/100)*(1-${r("vwapCents")}/100),2)`;
-  }
+  // Exchange costs and fees are immutable saved evidence. Applying a nonlinear
+  // fee formula at VWAP is wrong; contract edits require the server ladder engine.
   for (const key of Object.keys(row.values)) {
     if (key.endsWith("_stake") && !key.startsWith("leg_") && row.values[key] != null) {
       result[key] = r(row.values.leg_a_book === key.split("_")[0] ? "leg_a_stake" : "leg_b_stake");
@@ -79,7 +77,7 @@ export async function comparisonWorkbook(data: ComparisonSheet): Promise<Buffer>
   workbook.calcProperties = { fullCalcOnLoad: true };
   const sheet = workbook.addWorksheet("Match_Comparison");
   const last = data.columns.length;
-  sheet.addRow([data.notes + " Yellow cells are editable what-if inputs only. All original quote/depth timestamps remain historical."]);
+  sheet.addRow([data.notes + " Yellow cash-arb stake cells are editable what-if inputs only. Kalshi rows are locked historical evidence: use Hedges or Sheet View to recalculate contracts/stakes against saved ladders."]);
   sheet.mergeCells(1, 1, 1, last);
   sheet.getRow(1).height = 60;
   sheet.getCell("A1").alignment = { wrapText: true, vertical: "top" };
@@ -112,9 +110,8 @@ export async function comparisonWorkbook(data: ComparisonSheet): Promise<Buffer>
       cell.alignment = { vertical: "top", wrapText: col.format === "text" };
       if (formats[col.format]) cell.numFmt = formats[col.format];
       if (f[col.key]) cell.value = { formula: f[col.key], result: Number(row.values[col.key] ?? 0) };
-      const editable = row.kind !== "market" && col.editable &&
-        !(row.kind === "kalshi" && col.key === "leg_b_stake") &&
-        !(row.kind !== "kalshi" && col.key === "contracts");
+      const editable = row.kind === "book_arb" && col.editable && col.key !== "contracts";
+      cell.protection = { locked: !editable };
       if (editable) {
         cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFF2CC" } };
         const isCount = col.key === "contracts";
@@ -132,6 +129,7 @@ export async function comparisonWorkbook(data: ComparisonSheet): Promise<Buffer>
       }
     }
   }
+  await sheet.protect("", { selectLockedCells: true, selectUnlockedCells: true, autoFilter: true, sort: true });
   sheet.views = [{ state: "frozen", xSplit: 1, ySplit: 3, topLeftCell: "B4" }];
   sheet.autoFilter = { from: { row: 3, column: 1 }, to: { row: Math.max(3, sheet.rowCount), column: last } };
   data.columns.forEach((col, i) => {

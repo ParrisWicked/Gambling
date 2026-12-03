@@ -187,6 +187,9 @@ export interface KalshiStatus {
   /** @nullable */
   lastScanAt: string | null;
   message: string;
+  comparisonsTotal?: number;
+  comparisonsShown?: number;
+  comparisonLimitReached?: boolean;
   runs: KalshiScanRun[];
 }
 
@@ -211,6 +214,8 @@ export type HedgeComparisonSettlementStatus = typeof HedgeComparisonSettlementSt
 
 export const HedgeComparisonSettlementStatus = {
   review_required: 'review_required',
+  owner_rules_reviewed: 'owner_rules_reviewed',
+  incompatible: 'incompatible',
 } as const;
 
 export type HedgeComparisonQuoteStatus = typeof HedgeComparisonQuoteStatus[keyof typeof HedgeComparisonQuoteStatus];
@@ -221,6 +226,14 @@ export const HedgeComparisonQuoteStatus = {
   stale: 'stale',
   unknown: 'unknown',
 } as const;
+
+export interface LevelAllocation {
+  ask: string;
+  available: number;
+  contracts: number;
+  cost: string;
+  modelFee: string;
+}
 
 export interface HedgeSizing {
   sportsbookStake: number;
@@ -237,6 +250,67 @@ export interface HedgeSizing {
   unhedgedWorstCase: number;
   liquidityLimited: boolean;
   improvesWorstCase?: boolean;
+  requestedContracts?: number;
+  filledContracts?: number;
+  unfilledContracts?: number;
+  allocations?: LevelAllocation[];
+  vwap?: number;
+  slippageCents?: number;
+  modelFee?: number;
+  feeVersion?: string;
+  feeNote?: string;
+  depthComplete?: boolean;
+  fullySized?: boolean;
+}
+
+export interface AskLevel {
+  ask: string;
+  available: number;
+}
+
+export interface OrderbookLadder {
+  levels: AskLevel[];
+  complete: boolean;
+  issues: string[];
+  depthLimit: number;
+  provenance: string;
+}
+
+export type SettlementReviewStatus = typeof SettlementReviewStatus[keyof typeof SettlementReviewStatus];
+
+
+export const SettlementReviewStatus = {
+  candidate: 'candidate',
+  owner_rules_reviewed: 'owner_rules_reviewed',
+  incompatible: 'incompatible',
+} as const;
+
+export type SettlementReviewEvidence = {[key: string]: string};
+
+export interface SettlementReview {
+  evidenceVersion: string;
+  evidence: SettlementReviewEvidence;
+  compatible: boolean;
+  approved: boolean;
+  reviewedAt: string;
+  reviewer: string;
+  status: SettlementReviewStatus;
+}
+
+export type HedgeComparisonResearchState = typeof HedgeComparisonResearchState[keyof typeof HedgeComparisonResearchState];
+
+
+export const HedgeComparisonResearchState = {
+  candidate: 'candidate',
+  owner_rules_reviewed: 'owner_rules_reviewed',
+  incompatible: 'incompatible',
+  hedge_only: 'hedge_only',
+} as const;
+
+export interface SettlementScenario {
+  scenario: string;
+  net: number;
+  assumption: string;
 }
 
 export interface HedgeComparison {
@@ -247,6 +321,7 @@ export interface HedgeComparison {
   matchup: string;
   startTime: string;
   observedAt: string;
+  sourceCapturedAt?: string;
   sportsbook: string;
   sportsbookTeam: string;
   americanOdds: number;
@@ -270,6 +345,12 @@ export interface HedgeComparison {
   quoteStatus: HedgeComparisonQuoteStatus;
   warning: string;
   sizing: HedgeSizing;
+  ladder?: OrderbookLadder;
+  coverageWarning?: string;
+  evidenceVersion?: string;
+  review?: SettlementReview;
+  researchState?: HedgeComparisonResearchState;
+  riskAudit?: SettlementScenario[];
 }
 
 export interface ScannerRun {
@@ -380,6 +461,23 @@ export interface HedgeCalculationInput {
      * @maximum 100000
      */
   sportsbookOdds: number;
+  /**
+     * @minimum 1
+     * @maximum 10000
+     */
+  requestedContracts?: number;
+}
+
+export type SettlementReviewInputEvidence = {[key: string]: string};
+
+export interface SettlementReviewInput {
+  /** @minimum 1 */
+  comparisonId: number;
+  /** @maxLength 64 */
+  evidenceVersion: string;
+  evidence: SettlementReviewInputEvidence;
+  compatible: boolean;
+  approve: boolean;
 }
 
 export type HedgeCalculationQuoteStatus = typeof HedgeCalculationQuoteStatus[keyof typeof HedgeCalculationQuoteStatus];
@@ -398,6 +496,9 @@ export interface HedgeCalculation {
   sizing: HedgeSizing;
   quoteStatus: HedgeCalculationQuoteStatus;
   warning: string;
+  coverageWarning?: string;
+  researchState?: string;
+  riskAudit?: SettlementScenario[];
 }
 
 export type SheetColumnFormat = typeof SheetColumnFormat[keyof typeof SheetColumnFormat];
@@ -446,6 +547,7 @@ export interface ComparisonSheetRow {
   kind: ComparisonSheetRowKind;
   freshness: ComparisonSheetRowFreshness;
   values: SheetValues;
+  comparison?: HedgeComparison;
 }
 
 export interface ComparisonSheet {

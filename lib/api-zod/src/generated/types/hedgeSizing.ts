@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { LevelAllocation } from './levelAllocation';
 
 export interface HedgeSizing {
   sportsbookStake: number;
@@ -21,4 +22,15 @@ export interface HedgeSizing {
   unhedgedWorstCase: number;
   liquidityLimited: boolean;
   improvesWorstCase?: boolean;
+  requestedContracts?: number;
+  filledContracts?: number;
+  unfilledContracts?: number;
+  allocations?: LevelAllocation[];
+  vwap?: number;
+  slippageCents?: number;
+  modelFee?: number;
+  feeVersion?: string;
+  feeNote?: string;
+  depthComplete?: boolean;
+  fullySized?: boolean;
 }

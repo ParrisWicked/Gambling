@@ -8,7 +8,7 @@ import { existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import scannerRouter from "../src/routes/scanner";
 import type { ScannerPrincipal } from "../src/middlewares/scanner-access";
-import { GetScannerDashboardResponse, CalculateScannerHedgeResponse } from "@workspace/api-zod";
+import { GetScannerDashboardResponse, CalculateScannerHedgeResponse, SaveSettlementReviewResponse } from "@workspace/api-zod";
 
 test("saved hedge API enforces owner access and calculates without changing data", async () => {
   const dir = await mkdtemp(join(tmpdir(), "parlay-hedge-test-"));
@@ -47,9 +47,14 @@ c.close()
   const post = (body: unknown) => fetch(`${base}/api/scanner/hedges/calculate`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
   });
+  const postReview = (body: unknown) => fetch(`${base}/api/scanner/hedges/review`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
   try {
+    assert.equal((await postReview({})).status, 401);
     assert.equal((await post({ comparisonId: 1, sportsbookStake: 100, sportsbookOdds: 130 })).status, 401);
     principal = { subject: "not-owner", mayScan: false };
+    assert.equal((await postReview({})).status, 403);
     assert.equal((await post({ comparisonId: 1, sportsbookStake: 100, sportsbookOdds: 130 })).status, 403);
     principal = { subject: "offline-owner", mayScan: true };
     const snapshot = await fetch(`${base}/api/scanner/dashboard`);
@@ -62,7 +67,11 @@ c.close()
     assert.equal(response.status, 200);
     const result = CalculateScannerHedgeResponse.parse(await response.json());
     assert.equal(result.sizing.contracts, 230);
-    assert.equal(result.sizing.minProfit, 45.83);
+    assert.equal(result.sizing.minProfit, 45.81); // Conservative fragmentation/balance-rounding reserve.
+    assert.equal(result.sizing.requestedContracts, 230);
+    assert.equal(result.sizing.unfilledContracts, 0);
+    assert.ok(result.sizing.allocations?.length);
+    assert.ok(result.riskAudit?.some(r => r.net < 0));
     assert.equal(result.americanOdds, 130);
     assert.equal(response.headers.get("cache-control"), "no-store");
     for (const body of [
@@ -75,6 +84,58 @@ c.close()
       assert.equal((await post(body)).status, 400);
     }
     assert.deepEqual(await readFile(db), before);
+    // Writes require the same verified owner guard. Reviewer identity is server-derived.
+    const evidence = Object.fromEntries(
+      ["sportsbookTermsUrl", "sportsbookTerms", "eventOutcomes", "overtime", "draw", "push", "void", "cancellation", "postponement"]
+        .map(key => [key, key === "sportsbookTermsUrl" ? "https://example.com/offline-terms" : "Both source terms and comparison explanation."]));
+    const input = { comparisonId: comparison.id, evidenceVersion: comparison.evidenceVersion,
+      evidence, compatible: true, approve: true, reviewer: "forged-reviewer" };
+    const savedResponse = await postReview(input);
+    assert.equal(savedResponse.status, 200);
+    const saved = SaveSettlementReviewResponse.parse(await savedResponse.json());
+    assert.equal(saved.reviewer, "offline-owner");
+    assert.equal(saved.approved, true);
+    const reloaded = GetScannerDashboardResponse.parse(await (await fetch(`${base}/api/scanner/dashboard`)).json());
+    assert.equal(reloaded.comparisons.find(c => c.id === comparison.id)?.review?.approved, true);
+    evidence.push = "New push evidence must invalidate approval.";
+    const changed = SaveSettlementReviewResponse.parse(await (await postReview(input)).json());
+    assert.equal(changed.approved, false);
+    assert.equal((await postReview({ ...input, evidenceVersion: "changed-source" })).status, 400);
+    assert.equal((await post({ comparisonId: comparison.id, sportsbookStake: 100, sportsbookOdds: 130,
+      requestedContracts: 10001 })).status, 400);
+    const partial = CalculateScannerHedgeResponse.parse(await (await post({
+      comparisonId: comparison.id, sportsbookStake: 100, sportsbookOdds: 130, requestedContracts: 800,
+    })).json());
+    assert.equal(partial.sizing.filledContracts, 500);
+    assert.equal(partial.sizing.unfilledContracts, 300);
+    assert.equal(partial.sizing.fullySized, false);
+    // Near-limit Unicode must not report failure after committing a valid save.
+    const unicodeEvidence = Object.fromEntries(Object.entries(evidence).map(([key, value]) =>
+      [key, key === "sportsbookTermsUrl" ? value : "界".repeat(2900)]));
+    const unicodeResponse = await postReview({ ...input, evidence: unicodeEvidence, approve: false });
+    assert.equal(unicodeResponse.status, 200);
+    const unicodeSaved = SaveSettlementReviewResponse.parse(await unicodeResponse.json());
+    assert.equal(unicodeSaved.evidence.push, unicodeEvidence.push);
+    // The old 4 MiB bridge limit failed with large valid review collections.
+    const expand = spawnSync("python", ["-c", `
+import json,sqlite3,sys
+c=sqlite3.connect(sys.argv[1])
+raw=c.execute("SELECT payload FROM hedge_comparisons WHERE id=?",(int(sys.argv[2]),)).fetchone()[0]
+review=c.execute("SELECT payload FROM settlement_reviews WHERE comparison_id=?",(int(sys.argv[2]),)).fetchone()[0]
+for i in range(220):
+    cid=c.execute("INSERT INTO hedge_comparisons(fingerprint,sport,observed_at,payload) VALUES(?,?,?,?)",
+        ("boundary-"+str(i),"basketball_nba","2026-12-03T00:00:00Z",raw)).lastrowid
+    c.execute("INSERT INTO settlement_reviews(comparison_id,payload) VALUES(?,?)",(cid,review))
+c.commit()
+`, db, String(comparison.id)], { encoding: "utf8" });
+    assert.equal(expand.status, 0, expand.stderr);
+    const largeResponse = await fetch(`${base}/api/scanner/dashboard`);
+    assert.equal(largeResponse.status, 200);
+    const large = GetScannerDashboardResponse.parse(await largeResponse.json());
+    assert.equal(large.kalshi.comparisonsTotal, 222);
+    assert.equal(large.kalshi.comparisonLimitReached, true);
+    assert.equal(large.kalshi.comparisonsShown, large.comparisons.length);
+    assert.match(large.kalshi.message, /showing .* of 222/);
   } finally {
     await new Promise<void>(done => server.close(() => done()));
     if (previous === undefined) delete process.env.ARB_DB_PATH;

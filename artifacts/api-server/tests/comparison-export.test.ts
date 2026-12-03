@@ -92,14 +92,20 @@ with contextlib.redirect_stdout(io.StringIO()):
       assert.ok(Math.abs(outlay - Number(data.rows[i].values.totalOutlay)) < .00001);
       assert.equal(min, Math.min(evaluate(sheet, cell("netA", i).address), evaluate(sheet, cell("netB", i).address)));
     }
-    // What-if edits must change formulas, not merely their cached displayed result.
-    cell("leg_a_stake", hedgeIndex).value = 20;
-    cell("contracts", hedgeIndex).value = 30;
-    const newOutlay = evaluate(sheet, cell("totalOutlay", hedgeIndex).address);
-    assert.ok(Math.abs(newOutlay - (20 + evaluate(sheet, cell("contractCost", hedgeIndex).address) +
-      evaluate(sheet, cell("fee", hedgeIndex).address))) < 1e-8);
-    assert.equal(evaluate(sheet, cell("minNet", hedgeIndex).address),
-      Math.min(evaluate(sheet, cell("netA", hedgeIndex).address), evaluate(sheet, cell("netB", hedgeIndex).address)));
+    // Unsupported ladder edits are explicitly locked, never recomputed at VWAP.
+    assert.equal(cell("contracts", hedgeIndex).protection?.locked ?? true, true);
+    assert.equal(cell("leg_a_stake", hedgeIndex).protection?.locked ?? true, true);
+    assert.equal(typeof cell("contractCost", hedgeIndex).value, "number");
+    assert.equal(typeof cell("fee", hedgeIndex).value, "number");
+    assert.match(sheet.getCell("A1").text, /Kalshi rows are locked/);
+    assert.match(cell("ladderEvidence", hedgeIndex).text, /levels/);
+    assert.match(cell("allocations", hedgeIndex).text, /modelFee/);
+    assert.ok(cell("coverageWarning", hedgeIndex).text.length);
+    // Cash-arb stakes still support real dependent recalculation.
+    assert.equal(cell("leg_a_stake", cashIndex).protection.locked, false);
+    cell("leg_a_stake", cashIndex).value = 20;
+    assert.equal(evaluate(sheet, cell("minNet", cashIndex).address),
+      Math.min(evaluate(sheet, cell("netA", cashIndex).address), evaluate(sheet, cell("netB", cashIndex).address)));
     assert.match(sheet.getCell("A1").text, /not a guarantee/);
     assert.ok(workbook.getWorksheet("Book_vs_Book_Arbs")!.rowCount > 2);
     assert.ok(workbook.getWorksheet("Scan_Quota_Audit")!.rowCount > 2);
@@ -107,7 +113,8 @@ with contextlib.redirect_stdout(io.StringIO()):
     assert.equal(csvResponse.status, 200);
     assert.match(csvResponse.headers.get("content-type") ?? "", /text\/csv/);
     const csv = await csvResponse.text();
-    assert.match(csv, /Guaranteed Min Net/);
+    assert.match(csv, /Conditional Min Net/);
+    assert.match(csv, /Original Scan Coverage/);
     assert.match(csv, /REVIEW REQUIRED/);
     assert.match(csv, /HISTORICAL/);
     const unknown = await fetch(base + urls[0] + "?eventId=unknown");

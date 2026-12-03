@@ -52,7 +52,98 @@ export const GetComparisonSheetResponse = zod.object({
   "sport": zod.string(),
   "kind": zod.enum(['market', 'book_arb', 'kalshi']),
   "freshness": zod.enum(['FRESH', 'STALE', 'UNKNOWN']),
-  "values": zod.record(zod.string(), zod.union([zod.string(),zod.number()]).nullable())
+  "values": zod.record(zod.string(), zod.union([zod.string(),zod.number()]).nullable()),
+  "comparison": zod.object({
+  "id": zod.int(),
+  "fingerprint": zod.string(),
+  "eventId": zod.string(),
+  "sport": zod.string(),
+  "matchup": zod.string(),
+  "startTime": zod.string(),
+  "observedAt": zod.string(),
+  "sourceCapturedAt": zod.string().optional(),
+  "sportsbook": zod.string(),
+  "sportsbookTeam": zod.string(),
+  "americanOdds": zod.int(),
+  "sportsbookFreshness": zod.string(),
+  "sportsbookQuoteTime": zod.string().nullable(),
+  "ticker": zod.string(),
+  "contractSide": zod.enum(['yes', 'no']),
+  "contractQuestion": zod.string(),
+  "yesTeam": zod.string(),
+  "contractPrice": zod.number(),
+  "availableContracts": zod.int(),
+  "feeMultiplier": zod.number(),
+  "feeType": zod.string(),
+  "rulesPrimary": zod.string(),
+  "rulesSecondary": zod.string(),
+  "contractTermsUrl": zod.string(),
+  "snapshotExpiresAt": zod.string(),
+  "classification": zod.enum(['potential_arbitrage', 'hedge']),
+  "settlementStatus": zod.enum(['review_required', 'owner_rules_reviewed', 'incompatible']),
+  "quoteStatus": zod.enum(['snapshot', 'stale', 'unknown']),
+  "warning": zod.string(),
+  "sizing": zod.object({
+  "sportsbookStake": zod.number(),
+  "contracts": zod.int(),
+  "contractPrice": zod.number(),
+  "contractCost": zod.number(),
+  "feeEstimate": zod.number(),
+  "hedgeOutlay": zod.number(),
+  "totalOutlay": zod.number(),
+  "netIfSportsbookWins": zod.number(),
+  "netIfKalshiWins": zod.number(),
+  "minProfit": zod.number(),
+  "roiPct": zod.number(),
+  "unhedgedWorstCase": zod.number(),
+  "liquidityLimited": zod.boolean(),
+  "improvesWorstCase": zod.boolean().optional(),
+  "requestedContracts": zod.int().optional(),
+  "filledContracts": zod.int().optional(),
+  "unfilledContracts": zod.int().optional(),
+  "allocations": zod.array(zod.object({
+  "ask": zod.string(),
+  "available": zod.int(),
+  "contracts": zod.int(),
+  "cost": zod.string(),
+  "modelFee": zod.string()
+})).optional(),
+  "vwap": zod.number().optional(),
+  "slippageCents": zod.number().optional(),
+  "modelFee": zod.number().optional(),
+  "feeVersion": zod.string().optional(),
+  "feeNote": zod.string().optional(),
+  "depthComplete": zod.boolean().optional(),
+  "fullySized": zod.boolean().optional()
+}),
+  "ladder": zod.object({
+  "levels": zod.array(zod.object({
+  "ask": zod.string(),
+  "available": zod.int()
+})),
+  "complete": zod.boolean(),
+  "issues": zod.array(zod.string()),
+  "depthLimit": zod.int(),
+  "provenance": zod.string()
+}).optional(),
+  "coverageWarning": zod.string().optional(),
+  "evidenceVersion": zod.string().optional(),
+  "review": zod.object({
+  "evidenceVersion": zod.string(),
+  "evidence": zod.record(zod.string(), zod.string()),
+  "compatible": zod.boolean(),
+  "approved": zod.boolean(),
+  "reviewedAt": zod.string(),
+  "reviewer": zod.string(),
+  "status": zod.enum(['candidate', 'owner_rules_reviewed', 'incompatible'])
+}).optional(),
+  "researchState": zod.enum(['candidate', 'owner_rules_reviewed', 'incompatible', 'hedge_only']).optional(),
+  "riskAudit": zod.array(zod.object({
+  "scenario": zod.string(),
+  "net": zod.number(),
+  "assumption": zod.string()
+})).optional()
+}).optional()
 })),
   "alertHistory": zod.array(zod.record(zod.string(), zod.union([zod.string(),zod.number()]).nullable())),
   "scans": zod.array(zod.record(zod.string(), zod.union([zod.string(),zod.number()]).nullable()))
@@ -88,6 +179,35 @@ export const ExportComparisonCsvResponse = zod.unknown()
 
 
 /**
+ * @summary Save owner settlement evidence and explicit approval without scanning
+ */
+
+export const saveSettlementReviewBodyEvidenceVersionMax = 64;
+
+export const saveSettlementReviewBodyEvidenceMaxOne = 6000;
+
+
+
+export const SaveSettlementReviewBody = zod.object({
+  "comparisonId": zod.int().min(1),
+  "evidenceVersion": zod.string().max(saveSettlementReviewBodyEvidenceVersionMax),
+  "evidence": zod.record(zod.string(), zod.string().max(saveSettlementReviewBodyEvidenceMaxOne)),
+  "compatible": zod.boolean(),
+  "approve": zod.boolean()
+})
+
+export const SaveSettlementReviewResponse = zod.object({
+  "evidenceVersion": zod.string(),
+  "evidence": zod.record(zod.string(), zod.string()),
+  "compatible": zod.boolean(),
+  "approved": zod.boolean(),
+  "reviewedAt": zod.string(),
+  "reviewer": zod.string(),
+  "status": zod.enum(['candidate', 'owner_rules_reviewed', 'incompatible'])
+})
+
+
+/**
  * Owner-only, read-only calculation. May use stale snapshots; response explicitly identifies quote status. Never contacts Kalshi or ParlayAPI.
  * @summary Calculate a hedge from a saved snapshot without scanning or trading
  */
@@ -98,12 +218,15 @@ export const calculateScannerHedgeBodySportsbookStakeMax = 100000;
 export const calculateScannerHedgeBodySportsbookOddsMin = -100000;
 export const calculateScannerHedgeBodySportsbookOddsMax = 100000;
 
+export const calculateScannerHedgeBodyRequestedContractsMax = 10000;
+
 
 
 export const CalculateScannerHedgeBody = zod.object({
   "comparisonId": zod.int().min(1),
   "sportsbookStake": zod.number().min(calculateScannerHedgeBodySportsbookStakeMin).max(calculateScannerHedgeBodySportsbookStakeMax),
-  "sportsbookOdds": zod.int().min(calculateScannerHedgeBodySportsbookOddsMin).max(calculateScannerHedgeBodySportsbookOddsMax)
+  "sportsbookOdds": zod.int().min(calculateScannerHedgeBodySportsbookOddsMin).max(calculateScannerHedgeBodySportsbookOddsMax),
+  "requestedContracts": zod.int().min(1).max(calculateScannerHedgeBodyRequestedContractsMax).optional()
 })
 
 export const CalculateScannerHedgeResponse = zod.object({
@@ -124,10 +247,34 @@ export const CalculateScannerHedgeResponse = zod.object({
   "roiPct": zod.number(),
   "unhedgedWorstCase": zod.number(),
   "liquidityLimited": zod.boolean(),
-  "improvesWorstCase": zod.boolean().optional()
+  "improvesWorstCase": zod.boolean().optional(),
+  "requestedContracts": zod.int().optional(),
+  "filledContracts": zod.int().optional(),
+  "unfilledContracts": zod.int().optional(),
+  "allocations": zod.array(zod.object({
+  "ask": zod.string(),
+  "available": zod.int(),
+  "contracts": zod.int(),
+  "cost": zod.string(),
+  "modelFee": zod.string()
+})).optional(),
+  "vwap": zod.number().optional(),
+  "slippageCents": zod.number().optional(),
+  "modelFee": zod.number().optional(),
+  "feeVersion": zod.string().optional(),
+  "feeNote": zod.string().optional(),
+  "depthComplete": zod.boolean().optional(),
+  "fullySized": zod.boolean().optional()
 }),
   "quoteStatus": zod.enum(['snapshot', 'stale', 'unknown']),
-  "warning": zod.string()
+  "warning": zod.string(),
+  "coverageWarning": zod.string().optional(),
+  "researchState": zod.string().optional(),
+  "riskAudit": zod.array(zod.object({
+  "scenario": zod.string(),
+  "net": zod.number(),
+  "assumption": zod.string()
+})).optional()
 })
 
 
@@ -310,6 +457,9 @@ export const GetScannerDashboardResponse = zod.object({
   "status": zod.string(),
   "lastScanAt": zod.string().nullable(),
   "message": zod.string(),
+  "comparisonsTotal": zod.int().optional(),
+  "comparisonsShown": zod.int().optional(),
+  "comparisonLimitReached": zod.boolean().optional(),
   "runs": zod.array(zod.object({
   "id": zod.int(),
   "sport": zod.string(),
@@ -328,6 +478,7 @@ export const GetScannerDashboardResponse = zod.object({
   "matchup": zod.string(),
   "startTime": zod.string(),
   "observedAt": zod.string(),
+  "sourceCapturedAt": zod.string().optional(),
   "sportsbook": zod.string(),
   "sportsbookTeam": zod.string(),
   "americanOdds": zod.int(),
@@ -346,7 +497,7 @@ export const GetScannerDashboardResponse = zod.object({
   "contractTermsUrl": zod.string(),
   "snapshotExpiresAt": zod.string(),
   "classification": zod.enum(['potential_arbitrage', 'hedge']),
-  "settlementStatus": zod.enum(['review_required']),
+  "settlementStatus": zod.enum(['review_required', 'owner_rules_reviewed', 'incompatible']),
   "quoteStatus": zod.enum(['snapshot', 'stale', 'unknown']),
   "warning": zod.string(),
   "sizing": zod.object({
@@ -363,8 +514,52 @@ export const GetScannerDashboardResponse = zod.object({
   "roiPct": zod.number(),
   "unhedgedWorstCase": zod.number(),
   "liquidityLimited": zod.boolean(),
-  "improvesWorstCase": zod.boolean().optional()
-})
+  "improvesWorstCase": zod.boolean().optional(),
+  "requestedContracts": zod.int().optional(),
+  "filledContracts": zod.int().optional(),
+  "unfilledContracts": zod.int().optional(),
+  "allocations": zod.array(zod.object({
+  "ask": zod.string(),
+  "available": zod.int(),
+  "contracts": zod.int(),
+  "cost": zod.string(),
+  "modelFee": zod.string()
+})).optional(),
+  "vwap": zod.number().optional(),
+  "slippageCents": zod.number().optional(),
+  "modelFee": zod.number().optional(),
+  "feeVersion": zod.string().optional(),
+  "feeNote": zod.string().optional(),
+  "depthComplete": zod.boolean().optional(),
+  "fullySized": zod.boolean().optional()
+}),
+  "ladder": zod.object({
+  "levels": zod.array(zod.object({
+  "ask": zod.string(),
+  "available": zod.int()
+})),
+  "complete": zod.boolean(),
+  "issues": zod.array(zod.string()),
+  "depthLimit": zod.int(),
+  "provenance": zod.string()
+}).optional(),
+  "coverageWarning": zod.string().optional(),
+  "evidenceVersion": zod.string().optional(),
+  "review": zod.object({
+  "evidenceVersion": zod.string(),
+  "evidence": zod.record(zod.string(), zod.string()),
+  "compatible": zod.boolean(),
+  "approved": zod.boolean(),
+  "reviewedAt": zod.string(),
+  "reviewer": zod.string(),
+  "status": zod.enum(['candidate', 'owner_rules_reviewed', 'incompatible'])
+}).optional(),
+  "researchState": zod.enum(['candidate', 'owner_rules_reviewed', 'incompatible', 'hedge_only']).optional(),
+  "riskAudit": zod.array(zod.object({
+  "scenario": zod.string(),
+  "net": zod.number(),
+  "assumption": zod.string()
+})).optional()
 })),
   "generatedAt": zod.string(),
   "hasDatabase": zod.boolean(),

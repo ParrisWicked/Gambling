@@ -7,6 +7,7 @@
  */
 import type { ComparisonSheetRowFreshness } from './comparisonSheetRowFreshness';
 import type { ComparisonSheetRowKind } from './comparisonSheetRowKind';
+import type { HedgeComparison } from './hedgeComparison';
 import type { SheetValues } from './sheetValues';
 
 export interface ComparisonSheetRow {
@@ -16,4 +17,5 @@ export interface ComparisonSheetRow {
   kind: ComparisonSheetRowKind;
   freshness: ComparisonSheetRowFreshness;
   values: SheetValues;
+  comparison?: HedgeComparison;
 }

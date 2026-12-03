@@ -157,6 +157,11 @@ def restore(database, source, *, offline=False, accept_snapshot_history=False):
             if version < 6:
                 from .spending_schema import migrate_tables
                 migrate_tables(staged)
+            if version < 7:
+                staged.execute("""CREATE TABLE IF NOT EXISTS settlement_reviews(
+                    comparison_id INTEGER PRIMARY KEY REFERENCES hedge_comparisons(id),
+                    payload TEXT NOT NULL
+                )""")
             if version < SCHEMA_VERSION:
                 staged.execute("UPDATE schema_meta SET value=? WHERE key='schema_version'", (str(SCHEMA_VERSION),))
             hold_until = max(time.time() + RECOVERY_WINDOW, recovery_hold(staged))

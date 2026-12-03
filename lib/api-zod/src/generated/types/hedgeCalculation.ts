@@ -7,6 +7,7 @@
  */
 import type { HedgeCalculationQuoteStatus } from './hedgeCalculationQuoteStatus';
 import type { HedgeSizing } from './hedgeSizing';
+import type { SettlementScenario } from './settlementScenario';
 
 export interface HedgeCalculation {
   comparisonId: number;
@@ -15,4 +16,7 @@ export interface HedgeCalculation {
   sizing: HedgeSizing;
   quoteStatus: HedgeCalculationQuoteStatus;
   warning: string;
+  coverageWarning?: string;
+  researchState?: string;
+  riskAudit?: SettlementScenario[];
 }
