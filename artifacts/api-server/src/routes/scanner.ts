@@ -3,7 +3,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { resolve } from "node:path";
 import { existsSync } from "node:fs";
-import { GetScannerDashboardResponse, CalculateScannerHedgeBody, CalculateScannerHedgeResponse } from "@workspace/api-zod";
+import { GetScannerDashboardResponse, CalculateScannerHedgeBody, CalculateScannerHedgeResponse, GetBackupHealthResponse } from "@workspace/api-zod";
 import { requireScannerAccess } from "../middlewares/scanner-access";
 
 const router: IRouter = Router();
@@ -40,6 +40,21 @@ router.get("/scanner/dashboard", requireScannerAccess, async (req, res): Promise
     res.status(503).json({
       error: "Saved scanner data is unavailable. Run the updated scanner once, then refresh.",
     });
+  }
+});
+
+// Independent of the dashboard snapshot: lost/corrupt stores must not hide backup warnings.
+router.get("/scanner/backup-health", requireScannerAccess, async (req, res): Promise<void> => {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    if (!project) throw new Error("Scanner unavailable");
+    const { stdout } = await execute("python", ["-m", "src.store_backup", "health"], {
+      cwd: project, timeout: 10000, maxBuffer: 16 * 1024,
+    });
+    res.json(GetBackupHealthResponse.parse(JSON.parse(stdout)));
+  } catch {
+    req.log.error("Unable to read scanner backup health");
+    res.status(503).json({ error: "Backup health is unavailable. No backup, restore or scan was requested." });
   }
 });
 

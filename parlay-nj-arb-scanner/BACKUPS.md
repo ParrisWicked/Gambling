@@ -111,6 +111,67 @@ An interrupted upload can leave an unreferenced remote object; do not treat it
 as verified. The local last-verified receipt is convenience metadata, **not**
 proof that the scheduler is currently healthy.
 
+### Backup health warnings
+
+Every private dashboard page shows **Backup health**, separate from API-credit
+warnings. It refreshes saved metadata every 30 seconds and with “Refresh saved
+data.” The owner-only `GET /api/scanner/backup-health` remains independent of
+saved scanner data, so a missing/corrupt live store cannot hide the warning.
+It never opens live SQLite, requests odds, contacts storage, creates a backup,
+or restores anything. A failed health request displays “Unavailable,” not a
+cached green status. Only timestamps, status and interval are returned: no
+database paths, object names, manifests, table counts, hashes, provider errors,
+credentials or private observations.
+
+Check the same summary entirely offline from the scanner directory:
+
+```sh
+python -m src.store_backup health
+# An explicit store path, if required:
+python -m src.store_backup --database /absolute/persistent/path/arb_scanner.db health
+```
+
+The command returns JSON (exit 0 for a readable health result; inspect `state`,
+not just the exit code). States are:
+
+- `missing`: no completed verified off-machine backup recorded for this store.
+- `healthy`: the last successful upload passed SHA-256 and SQLite manifest
+  read-back verification, and its completion receipt was uploaded.
+- `stale`: no success within `ARB_BACKUP_INTERVAL_SECONDS` **plus a fixed
+  five-minute grace period**, allowing the scheduled attempt time to finish.
+- `verification-failed`: the latest attempt failed source/snapshot/read-back
+  integrity verification, or local health metadata is malformed.
+- `storage-copy-failed`: upload, download or completion-receipt publication
+  failed. An uploaded snapshot without a completed receipt is not success.
+- `unavailable`: configuration is invalid or health metadata cannot be read.
+
+Failures take precedence over stale/missing; `overdue` additionally indicates
+an aged previous success. The previous successful verification and snapshot
+times remain visible after a failed attempt. Only an entirely successful backup
+clears the failure and advances the success time. Metadata is stored atomically
+with owner-only permissions in `<database>.backup-health.json`, outside SQLite
+and excluded from Git/deployment images. It is per store, even when two stores
+share a directory. Do not manually edit timestamps to dismiss a warning.
+Older installations initially show `missing` until their next successful
+scheduled/operator off-machine backup; the older shared convenience receipt is
+not imported because it does not identify the source store. Local-only backups
+and offline `verify` commands do not establish off-machine recovery health.
+
+**Limits:** this is evidence from the last attempt, not a continuous cloud
+audit or proof a remote object has not since been removed. If the worker stops
+or an attempt is interrupted, no success advances and health becomes stale
+after the configured interval and grace. If the whole API is unavailable,
+the dashboard cannot report fresh health. Backups still cannot run while the
+API is stopped/asleep. Recovery copies and metadata are not live replicas.
+
+**Action:** check the running API scheduler and private storage configuration,
+then use `python -m src.store_backup_remote once` to make a new verified
+off-machine backup. For verification failures, preserve the damaged source or
+snapshot for investigation and follow the offline verification/recovery
+procedure; do not initialize a new store to silence the alert. Confirm health
+returns to `healthy` after success. No health warning grants scan permission or
+changes API-credit rules.
+
 **Retention:** all dated remote generations and receipts are retained
 indefinitely. There is intentionally **no automatic deletion**, rolling
 overwrite, or "latest" object; this protects the last known-good and pre-upgrade

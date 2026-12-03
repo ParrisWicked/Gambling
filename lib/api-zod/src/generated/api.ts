@@ -9,6 +9,23 @@ import * as zod from 'zod';
 
 
 /**
+ * @summary Read private offline backup health without odds or storage requests
+ */
+export const GetBackupHealthResponse = zod.object({
+  "state": zod.enum(['healthy', 'missing', 'stale', 'verification-failed', 'storage-copy-failed', 'unavailable']),
+  "checkedAt": zod.string(),
+  "message": zod.string(),
+  "expectedIntervalSeconds": zod.int().nullable(),
+  "graceSeconds": zod.int(),
+  "lastVerifiedAt": zod.string().nullable(),
+  "snapshotCreatedAt": zod.string().nullable(),
+  "lastAttemptAt": zod.string().nullable(),
+  "nextExpectedAt": zod.string().nullable(),
+  "overdue": zod.boolean()
+})
+
+
+/**
  * @summary Read a saved spreadsheet snapshot without provider requests
  */
 export const getComparisonSheetQueryEventIdMax = 200;

@@ -11,6 +11,25 @@ tags:
   - name: health
     description: Health operations
 paths:
+  /scanner/backup-health:
+    get:
+      operationId: getBackupHealth
+      summary: Read private offline backup health without odds or storage requests
+      responses:
+        "200":
+          description: Backup health metadata only, independent of scanner data availability
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BackupHealth" }
+        "401":
+          description: Sign-in required
+        "403":
+          description: Owner permission required
+        "503":
+          description: Health check unavailable
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ScannerError" }
   /scanner/sheet:
     get:
       operationId: getComparisonSheet
@@ -211,6 +230,22 @@ paths:
                 $ref: "#/components/schemas/HealthStatus"
 components:
   schemas:
+    BackupHealth:
+      type: object
+      required: [state, checkedAt, message, expectedIntervalSeconds, graceSeconds, lastVerifiedAt, snapshotCreatedAt, lastAttemptAt, nextExpectedAt, overdue]
+      properties:
+        state:
+          type: string
+          enum: [healthy, missing, stale, verification-failed, storage-copy-failed, unavailable]
+        checkedAt: { type: string }
+        message: { type: string }
+        expectedIntervalSeconds: { type: ["integer", "null"] }
+        graceSeconds: { type: integer }
+        lastVerifiedAt: { type: ["string", "null"] }
+        snapshotCreatedAt: { type: ["string", "null"] }
+        lastAttemptAt: { type: ["string", "null"] }
+        nextExpectedAt: { type: ["string", "null"] }
+        overdue: { type: boolean }
     ManualScanInput:
       type: object
       additionalProperties: false

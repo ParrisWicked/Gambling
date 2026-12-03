@@ -25,6 +25,7 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  BackupHealth,
   ComparisonSheet,
   ExportComparisonCsvParams,
   ExportComparisonXlsxParams,
@@ -64,6 +65,107 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getGetBackupHealthUrl = () => {
+
+
+
+
+  return `/api/scanner/backup-health`
+}
+
+/**
+ * @summary Read private offline backup health without odds or storage requests
+ */
+export const getBackupHealth = async ( options?: Parameters<typeof customFetch>[1]): Promise<BackupHealth> => {
+
+  return customFetch<BackupHealth>(getGetBackupHealthUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetBackupHealthQueryKey = () => {
+    return [
+    `/api/scanner/backup-health`
+    ] as const;
+    }
+
+
+export const getGetBackupHealthQueryOptions = <TData = Awaited<ReturnType<typeof getBackupHealth>>, TError = ErrorType<void | ScannerError>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBackupHealth>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetBackupHealthQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getBackupHealth>>> = ({ signal }) => getBackupHealth({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getBackupHealth>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetBackupHealthQueryResult = NonNullable<Awaited<ReturnType<typeof getBackupHealth>>>
+export type GetBackupHealthQueryError = ErrorType<void | ScannerError>
+
+
+export function useGetBackupHealth<TData = Awaited<ReturnType<typeof getBackupHealth>>, TError = ErrorType<void | ScannerError>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBackupHealth>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getBackupHealth>>,
+          TError,
+          Awaited<ReturnType<typeof getBackupHealth>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetBackupHealth<TData = Awaited<ReturnType<typeof getBackupHealth>>, TError = ErrorType<void | ScannerError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBackupHealth>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getBackupHealth>>,
+          TError,
+          Awaited<ReturnType<typeof getBackupHealth>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetBackupHealth<TData = Awaited<ReturnType<typeof getBackupHealth>>, TError = ErrorType<void | ScannerError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBackupHealth>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Read private offline backup health without odds or storage requests
+ */
+
+export function useGetBackupHealth<TData = Awaited<ReturnType<typeof getBackupHealth>>, TError = ErrorType<void | ScannerError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBackupHealth>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetBackupHealthQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getGetComparisonSheetUrl = (params?: GetComparisonSheetParams,) => {
   const normalizedParams = new URLSearchParams();

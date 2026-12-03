@@ -6,6 +6,7 @@ import { useScanner, useRefreshSaved, ago, CopyCommand } from "@/lib/scanner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ManualScan } from "@/components/manual-scan";
 import { SignOutButton } from "@/components/auth";
+import { BackupHealthNotice } from "@/components/backup-health";
 
 const NAV = [
   { href: "/dashboard", label: "Overview", icon: Gauge },
@@ -58,6 +59,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <p data-testid="text-guardrail"><b className="font-semibold">Observation only.</b> Nothing here places wagers or promises winnings. Manually verify current odds, betting limits, and settlement rules at each sportsbook before acting on anything.</p>
         </div>
         <div className="mx-auto max-w-6xl px-4 py-6 md:px-8 md:py-8">
+          <BackupHealthNotice />
           <ManualScan />
           {q.isLoading ? <LoadingState /> : q.isError ? <ErrorState onRetry={() => q.refetch()} message={(q.error as { message?: string })?.message} /> : children}
         </div>

@@ -216,6 +216,7 @@ def main():
     initialize = commands.add_parser("initialize", help="Explicit first installation only; never use to recover lost data.")
     initialize.add_argument("--confirm-empty-history", action="store_true", required=True)
     commands.add_parser("migrate", help="Upgrade an existing store without any paid API calls.")
+    commands.add_parser("health", help="Read offline off-machine backup health without opening the live store.")
     save = commands.add_parser("backup", help="Create a consistent, verified, owner-readable snapshot.")
     save.add_argument("file")
     check = commands.add_parser("verify", help="Check snapshot integrity, schema, and complete table fingerprints.")
@@ -227,7 +228,10 @@ def main():
     args = parser.parse_args()
     database = args.database or runtime_path("ARB_DB_PATH", "arb_scanner.db")
     try:
-        if args.action == "initialize":
+        if args.action == "health":
+            from .backup_health import backup_health
+            result = backup_health(database)
+        elif args.action == "initialize":
             # Exclusive lease plus exclusive file creation prevent resetting an
             # existing store, even if another initializer races us.
             guard = lease(database, exclusive=True)

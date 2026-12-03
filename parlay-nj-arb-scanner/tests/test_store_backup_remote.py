@@ -12,6 +12,7 @@ from unittest.mock import patch
 from src.arb_alert_bot import init_db
 from src import store_backup_remote as remote
 from src.store_backup import inspect_backup
+from src.backup_health import backup_health, health_path, timestamp, GRACE_SECONDS
 
 
 class RemoteBackupTests(unittest.TestCase):
@@ -20,7 +21,7 @@ class RemoteBackupTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         self.database = self.root / "source.db"
-        env = patch.dict(os.environ, {"ARB_DB_PATH": str(self.database)})
+        env = patch.dict(os.environ, {"ARB_DB_PATH": str(self.database), "ARB_BACKUP_INTERVAL_SECONDS": "3600"})
         env.start()
         self.addCleanup(env.stop)
         net = patch("socket.socket.connect", side_effect=AssertionError("No network in offline drill"))
@@ -69,12 +70,14 @@ class RemoteBackupTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 self.run_backup()
         self.assertEqual(self.calls, [])
+        self.assertEqual(backup_health(self.database)["state"], "verification-failed")
 
     def test_changed_snapshot_before_upload_is_rejected(self):
         with patch.object(remote, "inspect_backup", side_effect=RuntimeError("changed")):
             with self.assertRaises(RuntimeError):
                 self.run_backup()
         self.assertEqual(self.calls, [])
+        self.assertEqual(backup_health(self.database)["state"], "verification-failed")
 
     def test_missing_store_never_initializes_or_uploads(self):
         self.database.unlink()
@@ -92,6 +95,11 @@ class RemoteBackupTests(unittest.TestCase):
             self.run_backup(fail)
         self.assertEqual(self.cloud, cloud)
         self.assertEqual(json.loads((self.root / "backups/last-verified.json").read_text()), first)
+        health = backup_health(self.database)
+        self.assertEqual(health["state"], "storage-copy-failed")
+        self.assertEqual(health["lastVerifiedAt"], first["verifiedAt"])
+        self.run_backup()
+        self.assertEqual(backup_health(self.database)["state"], "healthy")
 
     def test_failed_readback_does_not_publish_success_receipt(self):
         first = self.run_backup()
@@ -104,6 +112,16 @@ class RemoteBackupTests(unittest.TestCase):
         receipts = [key for key in self.cloud if key.endswith(".verified.json")]
         self.assertEqual(receipts, [first["object"] + ".verified.json"])
         self.assertEqual(json.loads((self.root / "backups/last-verified.json").read_text()), first)
+        health = backup_health(self.database)
+        self.assertEqual(health["state"], "verification-failed")
+        self.assertEqual(health["lastVerifiedAt"], first["verifiedAt"])
+        # No successful time is advanced by a corrupt snapshot; a new good backup repairs health.
+        old = timestamp(first["verifiedAt"]) + 3600 + GRACE_SECONDS + 1
+        health = backup_health(self.database, now=old)
+        self.assertEqual(health["state"], "verification-failed")
+        self.assertTrue(health["overdue"])
+        self.run_backup()
+        self.assertEqual(backup_health(self.database)["state"], "healthy")
 
     def test_receipt_upload_failure_does_not_advance_success(self):
         first = self.run_backup()
@@ -115,6 +133,7 @@ class RemoteBackupTests(unittest.TestCase):
             self.run_backup(fail_receipt)
         self.assertEqual(json.loads((self.root / "backups/last-verified.json").read_text()), first)
         self.assertIn(first["object"], self.cloud)
+        self.assertEqual(backup_health(self.database)["state"], "storage-copy-failed")
 
     def test_overlapping_backup_skips_without_touching_storage(self):
         lock = self.database.with_name(self.database.name + ".backup.lock")
@@ -122,7 +141,68 @@ class RemoteBackupTests(unittest.TestCase):
             fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
             self.assertIn("skipped", self.run_backup())
         self.assertFalse(self.cloud)
+        self.assertEqual(backup_health(self.database)["state"], "missing")
         self.assertIn("object", self.run_backup())  # Lock remains reusable.
+
+    def test_health_missing_is_read_only_even_when_store_missing(self):
+        self.database.unlink()
+        before = set(self.root.iterdir())
+        self.assertEqual(backup_health(self.database)["state"], "missing")
+        self.assertEqual(set(self.root.iterdir()), before)
+        self.assertFalse(self.calls)
+
+    def test_health_stale_boundary_and_successful_recovery(self):
+        first = self.run_backup()
+        success = timestamp(first["verifiedAt"])
+        due = success + 3600
+        fresh = backup_health(self.database, now=due + GRACE_SECONDS)
+        self.assertEqual(fresh["state"], "healthy")
+        self.assertEqual(timestamp(fresh["nextExpectedAt"]), due)
+        stale = backup_health(self.database, now=due + GRACE_SECONDS + 1)
+        self.assertEqual(stale["state"], "stale")
+        self.assertTrue(stale["overdue"])
+        self.assertEqual(stale["snapshotCreatedAt"], first["snapshot"]["createdAt"])
+        self.run_backup()
+        self.assertEqual(backup_health(self.database)["state"], "healthy")
+        self.assertEqual(health_path(self.database).stat().st_mode & 0o777, 0o600)
+
+    def test_health_metadata_corruption_is_sanitized_and_repaired(self):
+        for content in ("private-provider-error", "[]", '{"format":1}', '{"format":2}'):
+            with self.subTest(content=content):
+                health_path(self.database).write_text(content)
+                health = backup_health(self.database)
+                self.assertEqual(health["state"], "verification-failed")
+                self.assertNotIn(content, json.dumps(health))
+        self.run_backup()
+        health = backup_health(self.database)
+        self.assertEqual(health["state"], "healthy")
+        # Public health is an allowlist, not an upload receipt/manifest.
+        serialized = json.dumps(health)
+        for private in ("sha256", "tables", "object", str(self.root), "credits", "historical"):
+            self.assertNotIn(private, serialized)
+
+    def test_health_uses_current_interval_and_fails_closed_on_bad_config(self):
+        first = self.run_backup()
+        with patch.dict(os.environ, {"ARB_BACKUP_INTERVAL_SECONDS": "300"}):
+            health = backup_health(self.database, now=timestamp(first["verifiedAt"]) + 601)
+            self.assertEqual(health["expectedIntervalSeconds"], 300)
+            self.assertEqual(health["state"], "stale")
+        for invalid in ("bad", "299", "86401"):
+            with patch.dict(os.environ, {"ARB_BACKUP_INTERVAL_SECONDS": invalid}):
+                self.assertEqual(backup_health(self.database)["state"], "unavailable")
+
+    def test_health_handles_unreadable_and_future_metadata(self):
+        first = self.run_backup()
+        self.assertEqual(backup_health(self.database, now=0)["state"], "verification-failed")
+        with patch("src.backup_health.read_record", side_effect=PermissionError):
+            self.assertEqual(backup_health(self.database)["state"], "unavailable")
+        self.assertEqual(backup_health(self.database)["lastVerifiedAt"], first["verifiedAt"])
+
+    def test_success_for_another_store_in_same_directory_does_not_hide_missing(self):
+        self.run_backup()
+        other = self.root / "other.db"
+        self.assertEqual(backup_health(other)["state"], "missing")
+        self.assertFalse(other.exists())
 
     def test_download_rejects_corruption_and_receipt_mismatch(self):
         receipt = self.run_backup()

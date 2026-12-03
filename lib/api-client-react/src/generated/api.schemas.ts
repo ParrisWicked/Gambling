@@ -5,6 +5,36 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export type BackupHealthState = typeof BackupHealthState[keyof typeof BackupHealthState];
+
+
+export const BackupHealthState = {
+  healthy: 'healthy',
+  missing: 'missing',
+  stale: 'stale',
+  'verification-failed': 'verification-failed',
+  'storage-copy-failed': 'storage-copy-failed',
+  unavailable: 'unavailable',
+} as const;
+
+export interface BackupHealth {
+  state: BackupHealthState;
+  checkedAt: string;
+  message: string;
+  /** @nullable */
+  expectedIntervalSeconds: number | null;
+  graceSeconds: number;
+  /** @nullable */
+  lastVerifiedAt: string | null;
+  /** @nullable */
+  snapshotCreatedAt: string | null;
+  /** @nullable */
+  lastAttemptAt: string | null;
+  /** @nullable */
+  nextExpectedAt: string | null;
+  overdue: boolean;
+}
+
 export interface ManualScanInput {
   requestId: string;
   confirmCredits: true;

@@ -6,6 +6,8 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from './backupHealth';
+export * from './backupHealthState';
 export * from './comparisonSheet';
 export * from './comparisonSheetRow';
 export * from './comparisonSheetRowFreshness';

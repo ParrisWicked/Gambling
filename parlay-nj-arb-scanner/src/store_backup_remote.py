@@ -19,6 +19,13 @@ from pathlib import Path
 
 from .arb_alert_bot import runtime_path
 from .store_backup import backup, inspect_backup, sync_directory
+from .backup_health import expected_interval, record_attempt
+
+
+class BackupAttemptError(RuntimeError):
+    def __init__(self, failure):
+        super().__init__("Backup attempt failed.")
+        self.failure = failure
 
 
 def transport(action, name=None, local=None):
@@ -81,6 +88,20 @@ def run_once(database=None, remote=transport):
             fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return {"skipped": "Another backup owns the store backup lease."}
+        try:
+            receipt = copy_verified(database, remote)
+        except BackupAttemptError as exc:
+            # Keep raw exceptions private; a failed attempt preserves last success.
+            record_attempt(database, failure=exc.failure)
+            raise
+        record_attempt(database, receipt=receipt)
+        return receipt
+
+
+def copy_verified(database, remote):
+    """Separate verification failures from transport failures without logging data."""
+    failure = "verification-failed"
+    try:
         # Runtime-only receipt beside the sole source store; never inside SQLite.
         spool = database.parent / "backups"
         spool.mkdir(mode=0o700, exist_ok=True)
@@ -91,10 +112,12 @@ def run_once(database=None, remote=transport):
             if inspect_backup(snapshot) != manifest:
                 raise RuntimeError("Local snapshot verification changed.")
             digest = fingerprint(snapshot)
+            failure = "storage-copy-failed"
             remote("upload", name, snapshot)
             downloaded = Path(temp) / "download.sqlite3"
             downloaded.touch(mode=0o600)
             remote("download", name, downloaded)
+            failure = "verification-failed"
             if fingerprint(downloaded) != digest or inspect_backup(downloaded) != manifest:
                 raise RuntimeError("Uploaded snapshot failed read-back verification.")
             receipt = {
@@ -109,10 +132,13 @@ def run_once(database=None, remote=transport):
                 os.fsync(handle.fileno())
             # A snapshot is selectable only after its verified receipt exists.
             # Incomplete uploads never advance success or replace older backups.
+            failure = "storage-copy-failed"
             remote("upload", name + ".verified.json", receipt_path)
             os.replace(receipt_path, spool / "last-verified.json")
             sync_directory(spool)
             return receipt
+    except Exception as exc:
+        raise BackupAttemptError(failure) from exc
 
 
 def schedule(interval, run=run_once, sleep=time.sleep):
@@ -142,10 +168,7 @@ def main():
     args = parser.parse_args()
     try:
         if args.action == "schedule":
-            interval = int(os.environ.get("ARB_BACKUP_INTERVAL_SECONDS", "3600"))
-            if not 300 <= interval <= 86400:
-                raise ValueError("Backup interval must be between 300 and 86400 seconds.")
-            schedule(interval)
+            schedule(expected_interval())
         elif args.action == "once":
             print(json.dumps(run_once(), indent=2))
         elif args.action == "list":

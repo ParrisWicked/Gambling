@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   useGetScannerDashboard,
   getGetScannerDashboardQueryKey,
+  getGetBackupHealthQueryKey,
 } from "@workspace/api-client-react";
 import type { ScannerOpportunity } from "@workspace/api-client-react";
 import { formatDistanceToNowStrict, format } from "date-fns";
@@ -16,7 +17,10 @@ export function useScanner() {
 /** Refetches stored dashboard data only. Never triggers a paid scan. */
 export function useRefreshSaved() {
   const qc = useQueryClient();
-  return () => qc.invalidateQueries({ queryKey: getGetScannerDashboardQueryKey() });
+  return () => Promise.all([
+    qc.invalidateQueries({ queryKey: getGetScannerDashboardQueryKey() }),
+    qc.invalidateQueries({ queryKey: getGetBackupHealthQueryKey() }),
+  ]);
 }
 
 export const money = (n: number | null | undefined) =>
