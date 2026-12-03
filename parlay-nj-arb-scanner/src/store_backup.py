@@ -15,7 +15,7 @@ from pathlib import Path
 
 from .arb_alert_bot import init_db, runtime_path
 from .store import (
-    RECOVERY_WINDOW, connect_store, lease, recovery_hold, validate_store,
+    RECOVERY_WINDOW, SCHEMA_VERSION, connect_store, lease, recovery_hold, validate_store,
 )
 
 MANIFEST_KEY = "backup_manifest"
@@ -49,7 +49,8 @@ def inventory(conn):
 
 
 def verify(conn):
-    validate_store(conn)
+    # Schema 4 backups predate only the additive sheet snapshots table.
+    validate_store(conn, allow_previous=True)
     row = conn.execute("SELECT value FROM schema_meta WHERE key=?", (MANIFEST_KEY,)).fetchone()
     if not row:
         raise RuntimeError("Not a verified backup: snapshot metadata is missing.")
@@ -87,7 +88,7 @@ def publish_snapshot(conn, destination):
         try:
             conn.backup(snapshot)
             snapshot.execute("PRAGMA journal_mode=DELETE")
-            validate_store(snapshot)
+            validate_store(snapshot, allow_previous=True)
             manifest = {"format": 1, "createdAt": utc(time.time()), "tables": inventory(snapshot)}
             snapshot.execute(
                 "INSERT OR REPLACE INTO schema_meta(key,value) VALUES (?,?)",
@@ -149,6 +150,11 @@ def restore(database, source, *, offline=False, accept_snapshot_history=False):
             snapshot.backup(staged)
             staged.execute("PRAGMA journal_mode=DELETE")
             verify(staged)  # Verify the exact copy to be installed, not just the source.
+            version = int(staged.execute("SELECT value FROM schema_meta WHERE key='schema_version'").fetchone()[0])
+            if version == 4:
+                from .sheet_snapshots import migrate_table
+                migrate_table(staged)
+                staged.execute("UPDATE schema_meta SET value=? WHERE key='schema_version'", (str(SCHEMA_VERSION),))
             hold_until = max(time.time() + RECOVERY_WINDOW, recovery_hold(staged))
             staged.execute("DELETE FROM schema_meta WHERE key=?", (MANIFEST_KEY,))
             staged.executemany(

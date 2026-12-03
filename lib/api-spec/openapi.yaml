@@ -11,6 +11,72 @@ tags:
   - name: health
     description: Health operations
 paths:
+  /scanner/sheet:
+    get:
+      operationId: getComparisonSheet
+      summary: Read a saved spreadsheet snapshot without provider requests
+      parameters:
+        - in: query
+          name: eventId
+          schema: { type: string, minLength: 1, maxLength: 200 }
+      responses:
+        "200":
+          description: Spreadsheet data, column metadata and audit tabs
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ComparisonSheet" }
+        "400":
+          description: Invalid event selection
+        "401":
+          description: Sign-in required
+        "403":
+          description: Owner required
+        "503":
+          description: Saved data unavailable
+  /export/comparison.xlsx:
+    get:
+      operationId: exportComparisonXlsx
+      summary: Download a real formula-enabled Excel comparison workbook
+      parameters:
+        - in: query
+          name: eventId
+          schema: { type: string, minLength: 1, maxLength: 200 }
+      responses:
+        "200":
+          description: Excel workbook with comparison, alert history and scan audit tabs
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        "400":
+          description: Invalid event selection
+        "401":
+          description: Sign-in required
+        "403":
+          description: Owner required
+        "503":
+          description: Export unavailable
+  /export/comparison.csv:
+    get:
+      operationId: exportComparisonCsv
+      summary: Download saved comparison rows as safe UTF-8 CSV
+      parameters:
+        - in: query
+          name: eventId
+          schema: { type: string, minLength: 1, maxLength: 200 }
+      responses:
+        "200":
+          description: Same comparison columns and values, without workbook formulas
+          content:
+            text/csv:
+              schema: { type: string, format: binary }
+        "400":
+          description: Invalid event selection
+        "401":
+          description: Sign-in required
+        "403":
+          description: Owner required
+        "503":
+          description: Export unavailable
   /scanner/hedges/calculate:
     post:
       operationId: calculateScannerHedge
@@ -340,8 +406,9 @@ components:
         errorMessage: { type: ["string", "null"] }
     ScannerOpportunity:
       type: object
-      required: [id, fingerprint, sport, matchup, marketLabel, startTime, observedAt, freshness, quoteStatus, roiPct, realProfit, targetStake, totalOutlay, netIfAWins, netIfBWins, legA, legB]
+      required: [id, fingerprint, eventId, sport, matchup, marketLabel, startTime, observedAt, freshness, quoteStatus, roiPct, realProfit, targetStake, totalOutlay, netIfAWins, netIfBWins, legA, legB]
       properties:
+        eventId: { type: string }
         id: { type: integer }
         fingerprint: { type: string }
         sport: { type: string }
@@ -359,6 +426,47 @@ components:
         netIfBWins: { type: number }
         legA: { $ref: "#/components/schemas/ScannerLeg" }
         legB: { $ref: "#/components/schemas/ScannerLeg" }
+    SheetColumn:
+      type: object
+      required: [key, label, group, format, editable]
+      properties:
+        key: { type: string }
+        label: { type: string }
+        group: { type: string }
+        format: { type: string, enum: [text, number, decimal, currency, percent] }
+        editable: { type: boolean }
+    SheetValues:
+      type: object
+      additionalProperties:
+        type: ["string", "number", "null"]
+    ComparisonSheetRow:
+      type: object
+      required: [id, eventId, sport, kind, freshness, values]
+      properties:
+        id: { type: string }
+        eventId: { type: string }
+        sport: { type: string }
+        kind: { type: string, enum: [market, book_arb, kalshi] }
+        freshness: { type: string, enum: [FRESH, STALE, UNKNOWN] }
+        values: { $ref: "#/components/schemas/SheetValues" }
+    ComparisonSheet:
+      type: object
+      required: [generatedAt, columns, rows, notes, alertHistory, scans]
+      properties:
+        generatedAt: { type: string }
+        notes: { type: string }
+        columns:
+          type: array
+          items: { $ref: "#/components/schemas/SheetColumn" }
+        rows:
+          type: array
+          items: { $ref: "#/components/schemas/ComparisonSheetRow" }
+        alertHistory:
+          type: array
+          items: { $ref: "#/components/schemas/SheetValues" }
+        scans:
+          type: array
+          items: { $ref: "#/components/schemas/SheetValues" }
     ScannerLeg:
       type: object
       required: [book, side, price, point, stake]

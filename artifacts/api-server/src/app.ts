@@ -44,6 +44,7 @@ app.use(
   })),
 );
 app.use("/api/scanner", scannerIdentity);
+app.use("/api/export", scannerIdentity);
 
 app.use("/api", router);
 

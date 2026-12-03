@@ -6,6 +6,13 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from './comparisonSheet';
+export * from './comparisonSheetRow';
+export * from './comparisonSheetRowFreshness';
+export * from './comparisonSheetRowKind';
+export * from './exportComparisonCsvParams';
+export * from './exportComparisonXlsxParams';
+export * from './getComparisonSheetParams';
 export * from './healthStatus';
 export * from './hedgeCalculation';
 export * from './hedgeCalculationInput';
@@ -30,3 +37,6 @@ export * from './scannerOpportunityQuoteStatus';
 export * from './scannerRun';
 export * from './scannerSettings';
 export * from './scannerSummary';
+export * from './sheetColumn';
+export * from './sheetColumnFormat';
+export * from './sheetValues';

@@ -4,9 +4,10 @@ import fcntl
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 RECOVERY_WINDOW = 24 * 60 * 60
 REQUIRED_COLUMNS = {
+    "event_snapshots": {"id", "event_id", "sport", "captured_at", "payload"},
     "schema_meta": {"key", "value"},
     "seen_arbs": {
         "fingerprint", "sport", "matchup", "market_label", "book_a", "side_a",
@@ -87,16 +88,19 @@ def connect_store(path, *, create=False, readonly=False):
         raise
 
 
-def validate_store(conn):
+def validate_store(conn, *, allow_previous=False):
     """Fail closed on damaged/missing history or attempt-limit tables."""
     if conn.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
         raise RuntimeError("SQLite integrity check failed; restore a verified backup.")
     version = conn.execute(
         "SELECT value FROM schema_meta WHERE key='schema_version'"
     ).fetchone()
-    if version is None or int(version[0]) != SCHEMA_VERSION:
+    allowed = {SCHEMA_VERSION, 4} if allow_previous else {SCHEMA_VERSION}
+    if version is None or int(version[0]) not in allowed:
         raise RuntimeError("Unsupported store schema; migrate with the matching scanner before backing up.")
     for table, required in REQUIRED_COLUMNS.items():
+        if int(version[0]) == 4 and table == "event_snapshots":
+            continue
         columns = {row[1] for row in conn.execute(f'PRAGMA table_info("{table}")')}
         if not required <= columns:
             raise RuntimeError(f"Store is missing required {table} data/schema; restore a verified backup.")

@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
+import { useLocation } from "wouter";
+import { DownloadActions } from "@/components/download-actions";
 import type { ScannerOpportunity, ScannerLeg } from "@workspace/api-client-react";
 import { cn } from "@/lib/utils";
 import { QuoteBadge, money, pct, american, stamp, ago } from "@/lib/scanner";
@@ -23,11 +25,14 @@ function Leg({ tag, leg, net }: { tag: string; leg: ScannerLeg; net: number }) {
 
 export function OpportunityRow({ o, i = 0 }: { o: ScannerOpportunity; i?: number }) {
   const [open, setOpen] = useState(false);
+  const [, navigate] = useLocation();
+  const openSheet = () => navigate(`/sheet?eventId=${encodeURIComponent(o.eventId)}`);
   const historical = o.quoteStatus !== "fresh";
   return (
     <div className="rise border-b last:border-b-0" style={{ animationDelay: `${Math.min(i, 10) * 30}ms` }} data-testid={`card-opportunity-${o.id}`}>
-      <button onClick={() => setOpen(!open)} aria-expanded={open} data-testid={`button-expand-${o.id}`}
-        className="grid w-full grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-4 py-3 text-left transition-colors hover:bg-muted/50 md:grid-cols-[1fr_140px_90px_110px_20px]">
+      <div className="flex items-stretch">
+      <button onClick={openSheet} data-testid={`button-open-sheet-${o.id}`} title="Open in Sheet View"
+        className="grid min-w-0 flex-1 grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 py-3 pl-4 pr-2 text-left transition-colors hover:bg-muted/50 md:grid-cols-[1fr_140px_90px_110px]">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <QuoteBadge status={o.quoteStatus} />
@@ -39,11 +44,16 @@ export function OpportunityRow({ o, i = 0 }: { o: ScannerOpportunity; i?: number
         <div className="hidden font-mono text-xs text-muted-foreground md:block">{ago(o.observedAt)}</div>
         <div className={cn("text-right font-mono text-base font-bold tnum", historical ? "text-muted-foreground" : "text-[hsl(var(--fresh))]")}>{pct(o.roiPct)}</div>
         <div className="hidden text-right font-mono text-sm tnum md:block">{money(o.realProfit)}</div>
-        <ChevronDown className={cn("hidden h-4 w-4 text-muted-foreground transition-transform md:block", open && "rotate-180")} />
       </button>
+      <button onClick={() => setOpen(!open)} aria-expanded={open} aria-label="Show details" data-testid={`button-expand-${o.id}`}
+        className="flex w-10 shrink-0 items-center justify-center transition-colors hover:bg-muted/50">
+        <ChevronDown className={cn("h-4 w-4 text-muted-foreground transition-transform", open && "rotate-180")} />
+      </button>
+      </div>
       <div className={cn("grid transition-[grid-template-rows] duration-300", open ? "grid-rows-[1fr]" : "grid-rows-[0fr]")}>
         <div className="overflow-hidden">
           <div className="space-y-3 bg-muted/40 px-4 pb-4 pt-2">
+            {open && <DownloadActions eventId={o.eventId} compact />}
             {historical && <p className="rounded border border-[hsl(var(--stale)/.3)] bg-[hsl(var(--stale)/.08)] px-3 py-2 text-xs">Historical snapshot, not a current opportunity. Prices have likely moved since {stamp(o.observedAt)}.</p>}
             <div className="grid gap-3 md:grid-cols-2">
               <Leg tag="A" leg={o.legA} net={o.netIfAWins} />

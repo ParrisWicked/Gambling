@@ -9,6 +9,68 @@ import * as zod from 'zod';
 
 
 /**
+ * @summary Read a saved spreadsheet snapshot without provider requests
+ */
+export const getComparisonSheetQueryEventIdMax = 200;
+
+
+
+export const GetComparisonSheetQueryParams = zod.object({
+  "eventId": zod.coerce.string().min(1).max(getComparisonSheetQueryEventIdMax).optional()
+})
+
+export const GetComparisonSheetResponse = zod.object({
+  "generatedAt": zod.string(),
+  "notes": zod.string(),
+  "columns": zod.array(zod.object({
+  "key": zod.string(),
+  "label": zod.string(),
+  "group": zod.string(),
+  "format": zod.enum(['text', 'number', 'decimal', 'currency', 'percent']),
+  "editable": zod.boolean()
+})),
+  "rows": zod.array(zod.object({
+  "id": zod.string(),
+  "eventId": zod.string(),
+  "sport": zod.string(),
+  "kind": zod.enum(['market', 'book_arb', 'kalshi']),
+  "freshness": zod.enum(['FRESH', 'STALE', 'UNKNOWN']),
+  "values": zod.record(zod.string(), zod.union([zod.string(),zod.number()]).nullable())
+})),
+  "alertHistory": zod.array(zod.record(zod.string(), zod.union([zod.string(),zod.number()]).nullable())),
+  "scans": zod.array(zod.record(zod.string(), zod.union([zod.string(),zod.number()]).nullable()))
+})
+
+
+/**
+ * @summary Download a real formula-enabled Excel comparison workbook
+ */
+export const exportComparisonXlsxQueryEventIdMax = 200;
+
+
+
+export const ExportComparisonXlsxQueryParams = zod.object({
+  "eventId": zod.coerce.string().min(1).max(exportComparisonXlsxQueryEventIdMax).optional()
+})
+
+export const ExportComparisonXlsxResponse = zod.unknown()
+
+
+/**
+ * @summary Download saved comparison rows as safe UTF-8 CSV
+ */
+export const exportComparisonCsvQueryEventIdMax = 200;
+
+
+
+export const ExportComparisonCsvQueryParams = zod.object({
+  "eventId": zod.coerce.string().min(1).max(exportComparisonCsvQueryEventIdMax).optional()
+})
+
+export const ExportComparisonCsvResponse = zod.unknown()
+
+
+/**
  * Owner-only, read-only calculation. May use stale snapshots; response explicitly identifies quote status. Never contacts Kalshi or ParlayAPI.
  * @summary Calculate a hedge from a saved snapshot without scanning or trading
  */
@@ -185,6 +247,7 @@ export const GetScannerDashboardResponse = zod.object({
   "errorMessage": zod.string().nullable()
 })),
   "opportunities": zod.array(zod.object({
+  "eventId": zod.string(),
   "id": zod.int(),
   "fingerprint": zod.string(),
   "sport": zod.string(),

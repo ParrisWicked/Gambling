@@ -9,6 +9,7 @@ import type { ScannerLeg } from './scannerLeg';
 import type { ScannerOpportunityQuoteStatus } from './scannerOpportunityQuoteStatus';
 
 export interface ScannerOpportunity {
+  eventId: string;
   id: number;
   fingerprint: string;
   sport: string;

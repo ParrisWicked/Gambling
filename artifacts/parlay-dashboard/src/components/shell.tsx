@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Link, useLocation } from "wouter";
-import { Gauge, ListFilter, History, SlidersHorizontal, RefreshCw, ShieldAlert, AlertTriangle, Scale } from "lucide-react";
+import { Gauge, ListFilter, History, SlidersHorizontal, RefreshCw, ShieldAlert, AlertTriangle, Scale, Table2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useScanner, useRefreshSaved, ago, CopyCommand } from "@/lib/scanner";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -11,6 +11,7 @@ const NAV = [
   { href: "/dashboard", label: "Overview", icon: Gauge },
   { href: "/opportunities", label: "Opportunities", icon: ListFilter },
   { href: "/hedges", label: "Hedges", icon: Scale },
+  { href: "/sheet", label: "Sheet View", icon: Table2 },
   { href: "/history", label: "History", icon: History },
   { href: "/settings", label: "Settings", icon: SlidersHorizontal },
 ];
@@ -33,7 +34,7 @@ export function Shell({ children }: { children: ReactNode }) {
           {NAV.map((n) => {
             const active = loc.startsWith(n.href);
             return (
-              <Link key={n.href} href={n.href} data-testid={`link-${n.label.toLowerCase()}`}
+              <Link key={n.href} href={n.href} data-testid={`link-${n.label.toLowerCase().replace(/ /g, "-")}`}
                 className={cn("group relative flex shrink-0 items-center gap-2.5 rounded-md px-3 py-2 text-sm transition-all",
                   active ? "bg-sidebar-accent text-sidebar-foreground" : "text-sidebar-foreground/60 hover:text-sidebar-foreground hover:bg-sidebar-accent/50")}>
                 <span className={cn("absolute left-0 top-1/2 hidden h-4 w-0.5 -translate-y-1/2 rounded bg-sidebar-primary transition-transform md:block", active ? "scale-y-100" : "scale-y-0")} />

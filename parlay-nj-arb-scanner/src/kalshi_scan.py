@@ -98,6 +98,7 @@ def scan_sport(client, conn, sport, events, books=NJ_BOOKS, now=None):
                     offer = buy_offer(orderbook, side)
                     if not offer:
                         continue
+                    opposite_offer = buy_offer(orderbook, "yes" if side == "no" else "no")
                     sized = optimize_new_pair(
                         TOTAL_STAKE, quote["price"], offer["ask"], offer["available"],
                         multiplier, ROUND_STAKE_TO_NEAREST,
@@ -106,6 +107,7 @@ def scan_sport(client, conn, sport, events, books=NJ_BOOKS, now=None):
                         continue
                     payload = {
                         "eventId": str(event["id"]), "sport": sport,
+                        "sourceCapturedAt": observed.isoformat(),
                         "matchup": f"{event['away_team']} @ {event['home_team']}",
                         "startTime": event["commence_time"], "observedAt": received.isoformat(),
                         "sportsbook": quote["book"], "sportsbookTeam": quote["team"],
@@ -114,6 +116,7 @@ def scan_sport(client, conn, sport, events, books=NJ_BOOKS, now=None):
                         "ticker": market["ticker"], "contractSide": side,
                         "contractQuestion": market.get("title") or market.get("yes_sub_title") or market["ticker"],
                         "yesTeam": yes_team, "contractPrice": float(offer["ask"]),
+                        "bestBidCents": float((1 - opposite_offer["ask"]) * 100) if opposite_offer else None,
                         "availableContracts": offer["available"], "feeMultiplier": float(multiplier),
                         "feeType": series["fee_type"], "rulesPrimary": market["rules_primary"],
                         "rulesSecondary": market["rules_secondary"],

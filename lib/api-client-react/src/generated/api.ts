@@ -25,6 +25,10 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  ComparisonSheet,
+  ExportComparisonCsvParams,
+  ExportComparisonXlsxParams,
+  GetComparisonSheetParams,
   HealthStatus,
   HedgeCalculation,
   HedgeCalculationInput,
@@ -60,6 +64,330 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getGetComparisonSheetUrl = (params?: GetComparisonSheetParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/scanner/sheet?${stringifiedParams}` : `/api/scanner/sheet`
+}
+
+/**
+ * @summary Read a saved spreadsheet snapshot without provider requests
+ */
+export const getComparisonSheet = async (params?: GetComparisonSheetParams, options?: Parameters<typeof customFetch>[1]): Promise<ComparisonSheet> => {
+
+  return customFetch<ComparisonSheet>(getGetComparisonSheetUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetComparisonSheetQueryKey = (params?: GetComparisonSheetParams,) => {
+    return [
+    `/api/scanner/sheet`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetComparisonSheetQueryOptions = <TData = Awaited<ReturnType<typeof getComparisonSheet>>, TError = ErrorType<void>>(params?: GetComparisonSheetParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getComparisonSheet>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetComparisonSheetQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getComparisonSheet>>> = ({ signal }) => getComparisonSheet(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getComparisonSheet>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetComparisonSheetQueryResult = NonNullable<Awaited<ReturnType<typeof getComparisonSheet>>>
+export type GetComparisonSheetQueryError = ErrorType<void>
+
+
+export function useGetComparisonSheet<TData = Awaited<ReturnType<typeof getComparisonSheet>>, TError = ErrorType<void>>(
+ params: undefined |  GetComparisonSheetParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getComparisonSheet>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getComparisonSheet>>,
+          TError,
+          Awaited<ReturnType<typeof getComparisonSheet>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetComparisonSheet<TData = Awaited<ReturnType<typeof getComparisonSheet>>, TError = ErrorType<void>>(
+ params?: GetComparisonSheetParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getComparisonSheet>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getComparisonSheet>>,
+          TError,
+          Awaited<ReturnType<typeof getComparisonSheet>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetComparisonSheet<TData = Awaited<ReturnType<typeof getComparisonSheet>>, TError = ErrorType<void>>(
+ params?: GetComparisonSheetParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getComparisonSheet>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Read a saved spreadsheet snapshot without provider requests
+ */
+
+export function useGetComparisonSheet<TData = Awaited<ReturnType<typeof getComparisonSheet>>, TError = ErrorType<void>>(
+ params?: GetComparisonSheetParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getComparisonSheet>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetComparisonSheetQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getExportComparisonXlsxUrl = (params?: ExportComparisonXlsxParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/export/comparison.xlsx?${stringifiedParams}` : `/api/export/comparison.xlsx`
+}
+
+/**
+ * @summary Download a real formula-enabled Excel comparison workbook
+ */
+export const exportComparisonXlsx = async (params?: ExportComparisonXlsxParams, options?: Parameters<typeof customFetch>[1]): Promise<Blob> => {
+
+  return customFetch<Blob>(getExportComparisonXlsxUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getExportComparisonXlsxQueryKey = (params?: ExportComparisonXlsxParams,) => {
+    return [
+    `/api/export/comparison.xlsx`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getExportComparisonXlsxQueryOptions = <TData = Awaited<ReturnType<typeof exportComparisonXlsx>>, TError = ErrorType<void>>(params?: ExportComparisonXlsxParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportComparisonXlsx>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getExportComparisonXlsxQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof exportComparisonXlsx>>> = ({ signal }) => exportComparisonXlsx(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof exportComparisonXlsx>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ExportComparisonXlsxQueryResult = NonNullable<Awaited<ReturnType<typeof exportComparisonXlsx>>>
+export type ExportComparisonXlsxQueryError = ErrorType<void>
+
+
+export function useExportComparisonXlsx<TData = Awaited<ReturnType<typeof exportComparisonXlsx>>, TError = ErrorType<void>>(
+ params: undefined |  ExportComparisonXlsxParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportComparisonXlsx>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof exportComparisonXlsx>>,
+          TError,
+          Awaited<ReturnType<typeof exportComparisonXlsx>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useExportComparisonXlsx<TData = Awaited<ReturnType<typeof exportComparisonXlsx>>, TError = ErrorType<void>>(
+ params?: ExportComparisonXlsxParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportComparisonXlsx>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof exportComparisonXlsx>>,
+          TError,
+          Awaited<ReturnType<typeof exportComparisonXlsx>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useExportComparisonXlsx<TData = Awaited<ReturnType<typeof exportComparisonXlsx>>, TError = ErrorType<void>>(
+ params?: ExportComparisonXlsxParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportComparisonXlsx>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Download a real formula-enabled Excel comparison workbook
+ */
+
+export function useExportComparisonXlsx<TData = Awaited<ReturnType<typeof exportComparisonXlsx>>, TError = ErrorType<void>>(
+ params?: ExportComparisonXlsxParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportComparisonXlsx>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getExportComparisonXlsxQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getExportComparisonCsvUrl = (params?: ExportComparisonCsvParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/export/comparison.csv?${stringifiedParams}` : `/api/export/comparison.csv`
+}
+
+/**
+ * @summary Download saved comparison rows as safe UTF-8 CSV
+ */
+export const exportComparisonCsv = async (params?: ExportComparisonCsvParams, options?: Parameters<typeof customFetch>[1]): Promise<Blob> => {
+
+  return customFetch<Blob>(getExportComparisonCsvUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getExportComparisonCsvQueryKey = (params?: ExportComparisonCsvParams,) => {
+    return [
+    `/api/export/comparison.csv`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getExportComparisonCsvQueryOptions = <TData = Awaited<ReturnType<typeof exportComparisonCsv>>, TError = ErrorType<void>>(params?: ExportComparisonCsvParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportComparisonCsv>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getExportComparisonCsvQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof exportComparisonCsv>>> = ({ signal }) => exportComparisonCsv(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof exportComparisonCsv>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ExportComparisonCsvQueryResult = NonNullable<Awaited<ReturnType<typeof exportComparisonCsv>>>
+export type ExportComparisonCsvQueryError = ErrorType<void>
+
+
+export function useExportComparisonCsv<TData = Awaited<ReturnType<typeof exportComparisonCsv>>, TError = ErrorType<void>>(
+ params: undefined |  ExportComparisonCsvParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportComparisonCsv>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof exportComparisonCsv>>,
+          TError,
+          Awaited<ReturnType<typeof exportComparisonCsv>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useExportComparisonCsv<TData = Awaited<ReturnType<typeof exportComparisonCsv>>, TError = ErrorType<void>>(
+ params?: ExportComparisonCsvParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportComparisonCsv>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof exportComparisonCsv>>,
+          TError,
+          Awaited<ReturnType<typeof exportComparisonCsv>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useExportComparisonCsv<TData = Awaited<ReturnType<typeof exportComparisonCsv>>, TError = ErrorType<void>>(
+ params?: ExportComparisonCsvParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportComparisonCsv>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Download saved comparison rows as safe UTF-8 CSV
+ */
+
+export function useExportComparisonCsv<TData = Awaited<ReturnType<typeof exportComparisonCsv>>, TError = ErrorType<void>>(
+ params?: ExportComparisonCsvParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportComparisonCsv>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getExportComparisonCsvQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getCalculateScannerHedgeUrl = () => {
 

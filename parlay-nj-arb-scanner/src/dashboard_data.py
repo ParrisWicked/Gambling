@@ -93,6 +93,7 @@ def read_dashboard(db_path: str | None = None, now: datetime | None = None) -> d
                 status = "stale"
             result["opportunities"].append({
                 "id": row["id"], "fingerprint": row["fingerprint"],
+                "eventId": arb.get("event_id") or "legacy:" + row["fingerprint"],
                 "sport": row["sport"], "matchup": row["matchup"],
                 "marketLabel": row["market_label"], "startTime": row["start_time"],
                 "observedAt": row["observed_at"], "freshness": arb["freshness"],

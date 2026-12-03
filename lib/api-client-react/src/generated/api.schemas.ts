@@ -183,6 +183,7 @@ export interface ScannerLeg {
 }
 
 export interface ScannerOpportunity {
+  eventId: string;
   id: number;
   fingerprint: string;
   sport: string;
@@ -274,7 +275,88 @@ export interface HedgeCalculation {
   warning: string;
 }
 
+export type SheetColumnFormat = typeof SheetColumnFormat[keyof typeof SheetColumnFormat];
+
+
+export const SheetColumnFormat = {
+  text: 'text',
+  number: 'number',
+  decimal: 'decimal',
+  currency: 'currency',
+  percent: 'percent',
+} as const;
+
+export interface SheetColumn {
+  key: string;
+  label: string;
+  group: string;
+  format: SheetColumnFormat;
+  editable: boolean;
+}
+
+export interface SheetValues {[key: string]: string | number | null}
+
+export type ComparisonSheetRowKind = typeof ComparisonSheetRowKind[keyof typeof ComparisonSheetRowKind];
+
+
+export const ComparisonSheetRowKind = {
+  market: 'market',
+  book_arb: 'book_arb',
+  kalshi: 'kalshi',
+} as const;
+
+export type ComparisonSheetRowFreshness = typeof ComparisonSheetRowFreshness[keyof typeof ComparisonSheetRowFreshness];
+
+
+export const ComparisonSheetRowFreshness = {
+  FRESH: 'FRESH',
+  STALE: 'STALE',
+  UNKNOWN: 'UNKNOWN',
+} as const;
+
+export interface ComparisonSheetRow {
+  id: string;
+  eventId: string;
+  sport: string;
+  kind: ComparisonSheetRowKind;
+  freshness: ComparisonSheetRowFreshness;
+  values: SheetValues;
+}
+
+export interface ComparisonSheet {
+  generatedAt: string;
+  notes: string;
+  columns: SheetColumn[];
+  rows: ComparisonSheetRow[];
+  alertHistory: SheetValues[];
+  scans: SheetValues[];
+}
+
 export interface HealthStatus {
   status: string;
 }
+
+export type GetComparisonSheetParams = {
+/**
+ * @minLength 1
+ * @maxLength 200
+ */
+eventId?: string;
+};
+
+export type ExportComparisonXlsxParams = {
+/**
+ * @minLength 1
+ * @maxLength 200
+ */
+eventId?: string;
+};
+
+export type ExportComparisonCsvParams = {
+/**
+ * @minLength 1
+ * @maxLength 200
+ */
+eventId?: string;
+};
 

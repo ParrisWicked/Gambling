@@ -2,7 +2,9 @@ import { useMemo, useState, type ReactNode } from "react";
 import { ChevronDown, Search, Calculator, AlertTriangle, ExternalLink, Info } from "lucide-react";
 import { useCalculateScannerHedge } from "@workspace/api-client-react";
 import type { HedgeComparison, HedgeSizing, HedgeCalculation } from "@workspace/api-client-react";
+import { useLocation } from "wouter";
 import { PageHead, EmptyPanel } from "@/components/shell";
+import { DownloadActions } from "@/components/download-actions";
 import { useScanner, money, pct, american, num, ago, stamp } from "@/lib/scanner";
 import { cn } from "@/lib/utils";
 
@@ -166,9 +168,11 @@ function ScopeNote() {
 
 function ComparisonCard({ c, i, open, toggle }: { c: HedgeComparison; i: number; open: boolean; toggle: () => void }) {
   const s = c.sizing;
+  const [, navigate] = useLocation();
   return (
     <article className={cn("rise overflow-hidden rounded-lg border bg-card transition-colors", open && "border-primary/30")} style={{ animationDelay: `${Math.min(i, 10) * 30}ms` }} data-testid={`card-comparison-${c.id}`}>
-      <button onClick={toggle} data-testid={`button-expand-${c.id}`} aria-expanded={open} className="flex w-full flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 text-left hover:bg-muted/40">
+      <div className="flex items-stretch">
+      <button onClick={() => navigate(`/sheet?eventId=${encodeURIComponent(c.eventId)}`)} data-testid={`button-open-sheet-${c.id}`} title="Open in Sheet View" className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2 py-3 pl-4 pr-2 text-left hover:bg-muted/40">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{c.sport}</span>
@@ -182,11 +186,15 @@ function ComparisonCard({ c, i, open, toggle }: { c: HedgeComparison; i: number;
         <div className="flex items-center gap-4 font-mono text-sm">
           <div className="text-right"><div className="text-[10px] uppercase text-muted-foreground">Min (2 outcomes)</div>{signed(s.minProfit)}</div>
           <div className="text-right"><div className="text-[10px] uppercase text-muted-foreground">ROI est.</div><span className={cn("tnum", s.roiPct < 0 && "text-destructive")}>{pct(s.roiPct)}</span></div>
-          <ChevronDown className={cn("h-4 w-4 transition-transform", open && "rotate-180")} />
         </div>
       </button>
+      <button onClick={toggle} data-testid={`button-expand-${c.id}`} aria-expanded={open} aria-label="Show details" className="flex w-10 shrink-0 items-center justify-center hover:bg-muted/40">
+        <ChevronDown className={cn("h-4 w-4 transition-transform", open && "rotate-180")} />
+      </button>
+      </div>
       {open && (
         <div className="rise border-t bg-background/40 px-4 py-4 text-sm">
+          <DownloadActions eventId={c.eventId} compact className="mb-3" />
           {c.warning && <p className="mb-3 flex gap-2 rounded-md border border-[hsl(var(--stale)/.35)] bg-[hsl(var(--stale)/.08)] px-3 py-2 text-xs"><AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[hsl(var(--stale))]" />{c.warning}</p>}
           <div className="grid gap-3 md:grid-cols-2">
             <Leg title={`Sportsbook / ${c.sportsbook}`} rows={[

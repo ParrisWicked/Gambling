@@ -300,6 +300,12 @@ def init_db(db_path: str, *, allow_create: bool = True) -> sqlite3.Connection:
                     "INSERT OR REPLACE INTO schema_meta(key,value) VALUES ('recovery_hold_until',?)",
                     (str(time.time() + RECOVERY_WINDOW),),
                 )
+        if current_version < 5:
+            if __package__:
+                from .sheet_snapshots import migrate_table
+            else:
+                from sheet_snapshots import migrate_table
+            migrate_table(conn)
         conn.execute(
             """
             INSERT INTO schema_meta (key, value)
@@ -999,6 +1005,8 @@ def run_once(
             matchup = f"{event.get('away_team', 'Unknown')} @ {event.get('home_team', 'Unknown')}"
             start_time = str(event.get("commence_time", ""))
             try:
+                from src.sheet_snapshots import save_snapshot
+                save_snapshot(conn, sport, event, books, ref_now)
                 opportunities = extract_arbs_from_event(
                     sport, event, books=books, now=ref_now
                 )
@@ -1009,6 +1017,8 @@ def run_once(
                 continue
 
             for market_label, fingerprint, arb in opportunities:
+                arb["event_id"] = str(event.get("id", ""))
+                arb["source_captured_at"] = ref_now.isoformat()
                 arbs_detected += 1
                 conn.execute(
                     """
@@ -1092,7 +1102,7 @@ def run_once(
         )
         if kalshi_client is not None:
             from src.kalshi_scan import scan_sport
-            scan_sport(kalshi_client, conn, sport, events, books=books, now=now)
+            scan_sport(kalshi_client, conn, sport, events, books=books, now=ref_now)
     return summaries
 
 
