@@ -73,6 +73,15 @@ Run continuously, scanning every 20 minutes:
 python src/arb_alert_bot.py --interval-minutes 20
 ```
 
+## Actual positions and tax preparation
+
+The private dashboard's **Positions** page records manually entered sportsbook
+bets, exchange fills, cash movements, and settlements separately from scanner
+quotes. It does not connect to accounts or place orders. Existing stores need
+the offline `python -m src.store_backup migrate` before this page is available.
+See [POSITIONS_LEDGER.md](POSITIONS_LEDGER.md) for statement-based setup,
+corrections, CSV import, tax-preparation CSV/XLSX exports, and review limits.
+
 The scanner uses ParlayAPI's default request behavior, which excludes in-progress events, and also ignores events without a valid future start time. It scans moneyline and spread markets for DraftKings, FanDuel, BetMGM, and Caesars.
 
 ## Tests

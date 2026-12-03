@@ -95,9 +95,61 @@ class PositionsLedgerTests(unittest.TestCase):
         self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM ledger_entries").fetchone()[0], 2)
         self.assertEqual(snapshot(self.conn)["accounts"][0]["cashBalanceCents"], 10000)
 
+    def test_withdrawal_retry_is_idempotent_after_cash_has_been_spent(self):
+        payload = {
+            "accountId": self.account_id, "kind": "withdrawal", "amountCents": 10000,
+            "occurredAt": "2026-08-04T00:00:00Z", "idempotencyKey": "withdraw-all",
+        }
+        first = record_cash_entry(self.conn, payload)
+        self.assertEqual(record_cash_entry(self.conn, payload), first)
+        self.assertEqual(snapshot(self.conn)["accounts"][0]["cashBalanceCents"], 0)
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM ledger_entries").fetchone()[0], 1)
+
+    def test_cash_adjustments_are_signed_but_cannot_overdraw(self):
+        before = record_cash_entry(self.conn, {
+            "accountId": self.account_id, "kind": "adjustment", "direction": "decrease",
+            "amountCents": 500, "occurredAt": "2026-08-04T00:00:00Z",
+            "idempotencyKey": "adjust-down", "note": "Statement correction",
+        })
+        self.assertTrue(before)
+        self.assertEqual(snapshot(self.conn)["accounts"][0]["cashBalanceCents"], 9500)
+        with self.assertRaisesRegex(ValueError, "insufficient"):
+            record_cash_entry(self.conn, {
+                "accountId": self.account_id, "kind": "adjustment", "direction": "decrease",
+                "amountCents": 20000, "occurredAt": "2026-08-04T00:00:00Z",
+                "idempotencyKey": "overdraw-adjustment",
+            })
+
+    def test_position_must_use_matching_sportsbook_or_exchange_account(self):
+        exchange = create_account(self.conn, account_payload(
+            name="Exchange A", platform="exchange", idempotencyKey="exchange-a"))
+        with self.assertRaisesRegex(ValueError, "matching the position type"):
+            create_position(self.conn, position_payload(exchange, idempotencyKey="wrong-account"))
+
+    def test_reversing_a_position_appends_reversals_for_all_its_cash_entries(self):
+        pid = create_position(self.conn, position_payload(self.account_id))
+        post_position(self.conn, pid, {})
+        settle_position(self.conn, pid, {
+            "outcome": "partial", "payoutCents": 3000,
+            "settledAt": "2026-08-03T12:00:00Z",
+        })
+        original_count = self.conn.execute("SELECT COUNT(*) FROM ledger_entries").fetchone()[0]
+        stake_entry = self.conn.execute(
+            "SELECT id FROM ledger_entries WHERE position_id=? AND kind='position_stake'", (pid,)
+        ).fetchone()[0]
+        reverse_entry(self.conn, stake_entry, {
+            "occurredAt": "2026-08-04T00:00:00Z", "note": "Statement correction",
+            "idempotencyKey": "position-correction",
+        })
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM ledger_entries").fetchone()[0], original_count * 2)
+        self.assertEqual(snapshot(self.conn)["accounts"][0]["cashBalanceCents"], 10000)
+        self.assertEqual(snapshot(self.conn)["positions"][0]["status"], "reversed")
+
     def test_import_preview_and_confirm_are_idempotent_and_create_drafts(self):
+        exchange = create_account(self.conn, account_payload(
+            name="Exchange import", platform="exchange", idempotencyKey="exchange-import"))
         content = ("account_id,kind,placed_at,stake_cents,fee_cents,external_ref,tax_category\n"
-                   f"{self.account_id},kalshi_fill,2026-08-02T20:00:00Z,500,25,FILL-1,unknown\n")
+                   f"{exchange},kalshi_fill,2026-08-02T20:00:00Z,500,25,FILL-1,unknown\n")
         preview = import_preview(self.conn, {"csv": content})
         self.assertTrue(preview["canConfirm"])
         first = import_confirm(self.conn, {"csv": content})

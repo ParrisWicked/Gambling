@@ -168,7 +168,6 @@ def restore(database, source, *, offline=False, accept_snapshot_history=False):
                 migrated = init_db(str(temporary), allow_create=False)
                 migrated.close()
                 staged = sqlite3.connect(temporary)
-                staged.row_factory = sqlite3.Row
             if version < SCHEMA_VERSION:
                 staged.execute("UPDATE schema_meta SET value=? WHERE key='schema_version'", (str(SCHEMA_VERSION),))
             hold_until = max(time.time() + RECOVERY_WINDOW, recovery_hold(staged))

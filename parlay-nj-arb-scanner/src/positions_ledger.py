@@ -10,7 +10,8 @@ import uuid
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from .arb_alert_bot import init_db, runtime_path
+from .arb_alert_bot import runtime_path
+from .store import connect_store, validate_store
 
 
 def _now():
@@ -125,6 +126,8 @@ def create_account(conn, data):
     existing = conn.execute("SELECT id FROM ledger_accounts WHERE idempotency_key=?", (key,)).fetchone()
     if existing:
         return existing[0]
+    if conn.execute("SELECT 1 FROM ledger_accounts WHERE platform=? AND name=?", (platform,name)).fetchone():
+        raise ValueError("An account with this name and type already exists.")
     account_id, now = str(uuid.uuid4()), _now()
     conn.execute("""INSERT INTO ledger_accounts
         (id,name,platform,opening_balance_cents,opening_at,cash_verified,exposure_limit_cents,
@@ -136,29 +139,42 @@ def create_account(conn, data):
 
 def create_position(conn, data):
     account_id = _text(data.get("accountId"), "Account")
-    _account(conn, account_id)
+    account = _account(conn, account_id)
     kind = data.get("kind")
     if kind not in ("sportsbook_bet", "kalshi_fill"):
         raise ValueError("Actual position type must be a sportsbook bet or Kalshi fill.")
+    if (kind == "sportsbook_bet" and account["platform"] != "sportsbook") or (
+        kind == "kalshi_fill" and account["platform"] != "exchange"
+    ):
+        raise ValueError("Choose an account matching the position type: sportsbook bet or exchange fill.")
     stake = _cents(data.get("stakeCents"), "Stake", positive=True)
     fee = _cents(data.get("feeCents", 0), "Fee")
     key = _text(data.get("idempotencyKey"), "Idempotency key", 120)
-    existing = conn.execute("SELECT id FROM ledger_positions WHERE idempotency_key=?", (key,)).fetchone()
-    if existing:
-        return existing[0]
     placed = _iso(data.get("placedAt"), "placed date")
     category = str(data.get("taxCategory") or "unknown")[:80]
     group_id = str(data.get("groupId") or "").strip() or None
+    event, market = str(data.get("event") or "")[:300], str(data.get("market") or "")[:200]
+    selection = str(data.get("selection") or "")[:200]
+    external = str(data.get("externalRef") or "")[:200] or None
+    evidence = str(data.get("evidenceRef") or "")[:500] or None
+    reviewed = int(data.get("taxReviewed") is True)
+    existing = conn.execute("""SELECT id,account_id,group_id,kind,event,market,selection,external_ref,
+        placed_at,stake_cents,fee_cents,tax_category,tax_reviewed,evidence_ref
+        FROM ledger_positions WHERE idempotency_key=?""", (key,)).fetchone()
+    if existing:
+        expected = (account_id,group_id,kind,event,market,selection,external,placed,stake,fee,
+                    category,reviewed,evidence)
+        actual = tuple(existing[index] for index in range(1,14))
+        if actual != expected:
+            raise ValueError("Idempotency key was already used for a different position.")
+        return existing["id"] if isinstance(existing, sqlite3.Row) else existing[0]
     pos_id, now = str(uuid.uuid4()), _now()
     conn.execute("""INSERT INTO ledger_positions
         (id,account_id,group_id,kind,status,event,market,selection,external_ref,placed_at,
          stake_cents,fee_cents,tax_category,tax_reviewed,evidence_ref,idempotency_key,created_at,updated_at)
         VALUES (?,?,?,?,'draft',?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-        (pos_id,account_id,group_id,kind,str(data.get("event") or "")[:300],
-         str(data.get("market") or "")[:200],str(data.get("selection") or "")[:200],
-         str(data.get("externalRef") or "")[:200] or None,placed,stake,fee,category,
-         int(data.get("taxReviewed") is True),
-         str(data.get("evidenceRef") or "")[:500] or None,key,now,now))
+        (pos_id,account_id,group_id,kind,event,market,selection,external,placed,stake,fee,category,
+         reviewed,evidence,key,now,now))
     return pos_id
 
 
@@ -256,19 +272,31 @@ def record_cash_entry(conn, data):
     if kind not in ("deposit", "withdrawal", "fee", "adjustment"):
         raise ValueError("Choose deposit, withdrawal, fee or adjustment.")
     amount = _cents(data.get("amountCents"), "Amount", positive=True)
-    if kind in ("withdrawal", "fee"):
+    if kind in ("withdrawal", "fee") or (kind == "adjustment" and data.get("direction") == "decrease"):
         amount = -amount
+    if kind == "adjustment" and data.get("direction") not in ("increase", "decrease"):
+        raise ValueError("Choose whether the adjustment increases or decreases recorded cash.")
+    occurred = _iso(data.get("occurredAt"), "transaction date")
+    key = _text(data.get("idempotencyKey"), "Idempotency key", 120)
+    note = str(data.get("note") or "")[:500]
+    category = str(data.get("taxCategory") or "unknown")[:80]
+    evidence = str(data.get("evidenceRef") or "")[:500] or None
+    reviewed = data.get("taxReviewed") is True
+    previous = conn.execute("""SELECT id,account_id,kind,amount_cents,occurred_at,note,category,
+        category_reviewed,evidence_ref FROM ledger_entries WHERE idempotency_key=?""", (key,)).fetchone()
+    if previous:
+        expected = (account_id,kind,amount,occurred,note,category,int(reviewed),evidence)
+        actual = tuple(previous[index] for index in range(1,9))
+        if actual != expected:
+            raise ValueError("Idempotency key was already used for a different cash entry.")
+        return previous["id"] if isinstance(previous, sqlite3.Row) else previous[0]
     current = snapshot(conn)
     account = next(a for a in current["accounts"] if a["id"] == account_id)
     if amount < 0 and account["availableCashCents"] < -amount:
         raise ValueError("Recorded available cash is insufficient.")
-    occurred = _iso(data.get("occurredAt"), "transaction date")
-    key = _text(data.get("idempotencyKey"), "Idempotency key", 120)
     entry = _insert_entry(conn,account_id,kind,amount,occurred_at=occurred,
-                          note=str(data.get("note") or "")[:500],
-                          category=str(data.get("taxCategory") or "unknown")[:80],
-                          evidence_ref=str(data.get("evidenceRef") or "")[:500] or None,
-                          idempotency_key=key,category_reviewed=data.get("taxReviewed") is True)
+                          note=note,category=category,evidence_ref=evidence,
+                          idempotency_key=key,category_reviewed=reviewed)
     return entry
 
 
@@ -389,7 +417,7 @@ def export_csv(conn, year, timezone_name):
     writer.writerow(["date", "record_type", "account", "platform", "position_type", "event",
         "market", "selection", "outcome", "tax_category", "tax_category_reviewed", "stake_cents", "fee_cents",
         "gross_payout_cents", "proceeds_cents", "cost_basis_cents", "gross_winnings_cents",
-        "gross_losses_cents", "cash_flow_cents", "evidence_reference",
+        "gross_losses_cents", "cash_flow_cents", "hedge_group_id", "external_reference", "evidence_reference",
         "assumptions"])
     for p in conn.execute("""SELECT p.*,a.name AS account_name,a.platform AS account_platform
         FROM ledger_positions p JOIN ledger_accounts a ON a.id=p.account_id
@@ -404,7 +432,7 @@ def export_csv(conn, year, timezone_name):
             p["stake_cents"],p["fee_cents"],p["payout_cents"] if p["payout_cents"] is not None else "",
             p["payout_cents"] if p["payout_cents"] is not None else "",p["stake_cents"],
             max(gross, 0) if gross is not None else "",max(-gross, 0) if gross is not None else "",
-            "",p["evidence_ref"] or "",
+            "",p["group_id"] or "",p["external_ref"] or "",p["evidence_ref"] or "",
             "Gross winnings/losses are payout minus stake before fees. Returned principal is included in proceeds. Tax category is user-entered; unknown remains unknown."])
     for e in conn.execute("""SELECT e.*,a.name AS account_name,a.platform AS account_platform
         FROM ledger_entries e JOIN ledger_accounts a ON a.id=e.account_id
@@ -413,21 +441,24 @@ def export_csv(conn, year, timezone_name):
         if dt.year != year:
             continue
         writer.writerow([dt.isoformat(),e["kind"],e["account_name"],e["account_platform"],"",
-            "","","","",e["category"],bool(e["category_reviewed"]),"","","","","","",e["amount_cents"],e["evidence_ref"] or "",
+            "","","","",e["category"],bool(e["category_reviewed"]),"","","","","","",e["amount_cents"],"","",e["evidence_ref"] or "",
             "Cash flow only; not a tax determination."])
     # Spreadsheet applications must not interpret user-provided labels as formulas.
     output = io.StringIO(newline="")
     safe_writer = csv.writer(output)
     for row in csv.reader(io.StringIO(out.getvalue())):
-        safe_writer.writerow([("'" + value) if isinstance(value, str) and value.startswith(("=", "+", "-", "@", "\t", "\r")) else value
+        safe_writer.writerow([("'" + value) if isinstance(value, str) and value.lstrip(" \t\r\n").startswith(("=", "+", "-", "@")) else value
                               for value in row])
     return output.getvalue()
 
 
 def run(action, data):
-    conn = init_db(runtime_path("ARB_DB_PATH", "arb_scanner.db"), allow_create=False)
-    conn.row_factory = sqlite3.Row
+    conn = connect_store(runtime_path("ARB_DB_PATH", "arb_scanner.db"), create=False)
     try:
+        # Ledger HTTP operations never migrate or create financial stores.
+        # Upgrade explicitly with the offline recovery/migration command.
+        validate_store(conn)
+        conn.row_factory = sqlite3.Row
         if action not in ("snapshot", "export", "import-preview"):
             conn.execute("BEGIN IMMEDIATE")
         if action == "snapshot":

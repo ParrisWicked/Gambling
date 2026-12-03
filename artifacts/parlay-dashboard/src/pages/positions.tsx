@@ -1,4 +1,4 @@
-import { cloneElement, type FormEvent, type ReactElement, type ReactNode, useMemo, useState } from "react";
+import { cloneElement, type FormEvent, type ReactElement, type ReactNode, useMemo, useRef, useState } from "react";
 import {
   useGetPositionsLedger,
   useUpdatePositionsLedger,
@@ -55,6 +55,9 @@ export default function PositionsPage() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const accountKey = useRef(newKey());
+  const positionKey = useRef(newKey());
+  const cashKey = useRef(newKey());
   const [accountName, setAccountName] = useState("");
   const [platform, setPlatform] = useState<"sportsbook" | "exchange" | "cash">("sportsbook");
   const [opening, setOpening] = useState("");
@@ -76,7 +79,8 @@ export default function PositionsPage() {
   const [groupId, setGroupId] = useState("");
   const [editing, setEditing] = useState<LedgerPosition | null>(null);
   const [cashAccount, setCashAccount] = useState("");
-  const [cashKind, setCashKind] = useState<"deposit" | "withdrawal" | "fee">("deposit");
+  const [cashKind, setCashKind] = useState<"deposit" | "withdrawal" | "fee" | "adjustment">("deposit");
+  const [adjustmentDirection, setAdjustmentDirection] = useState<"increase" | "decrease">("increase");
   const [cashAmount, setCashAmount] = useState("");
   const [cashNote, setCashNote] = useState("");
   const [cashDate, setCashDate] = useState(localDate());
@@ -100,6 +104,11 @@ export default function PositionsPage() {
   const committedTotal = useMemo(() => accounts.reduce((sum, account) => sum + account.committedCents, 0), [accounts]);
   const reviewedCount = useMemo(() => positions.filter((p) => p.tax_reviewed).length, [positions]);
 
+  function reportError(reason: unknown) {
+    const apiError = reason as { data?: { error?: string }; message?: string };
+    setError(apiError?.data?.error ?? apiError?.message ?? "The ledger action failed. Refresh and try again.");
+  }
+
   async function act(operation: LedgerOperationInputOperation, payload: Record<string, unknown>) {
     setBusy(true);
     setError("");
@@ -109,8 +118,7 @@ export default function PositionsPage() {
       await qc.invalidateQueries({ queryKey: getGetPositionsLedgerQueryKey() });
       return result as Record<string, unknown>;
     } catch (err) {
-      const apiError = err as { data?: { error?: string }; message?: string };
-      setError(apiError.data?.error ?? apiError.message ?? "The ledger action failed. Refresh and try again.");
+      reportError(err);
       throw err;
     } finally {
       setBusy(false);
@@ -128,8 +136,9 @@ export default function PositionsPage() {
         exposureLimitCents: exposure ? cents(exposure) : null,
         timezone: accountTz,
         openingAt: new Date().toISOString(),
-        idempotencyKey: newKey(),
+        idempotencyKey: accountKey.current,
       });
+      accountKey.current = newKey();
       setAccountName("");
       setOpening("");
       setExposure("");
@@ -139,7 +148,7 @@ export default function PositionsPage() {
         setAccountId(result.id);
         setCashAccount(result.id);
       }
-    } catch { /* Message is shown above the forms. */ }
+    } catch (err) { reportError(err); }
   }
 
   async function submitPosition(e: FormEvent<HTMLFormElement>) {
@@ -159,13 +168,14 @@ export default function PositionsPage() {
         externalRef,
         evidenceRef,
         groupId,
-        idempotencyKey: newKey(),
+        ...(editing ? {} : { idempotencyKey: positionKey.current }),
       };
       if (editing) {
         await act("edit-draft", { positionId: editing.id, ...payload });
         setNotice("Draft updated. It has not changed account cash.");
       } else {
         await act("position", payload);
+        positionKey.current = newKey();
         setNotice("Actual position saved as a draft. It does not affect cash until posted.");
       }
       setEditing(null);
@@ -177,7 +187,7 @@ export default function PositionsPage() {
       setExternalRef("");
       setEvidenceRef("");
       setGroupId("");
-    } catch { /* Message is shown above the forms. */ }
+    } catch (err) { reportError(err); }
   }
 
   async function submitCash(e: FormEvent<HTMLFormElement>) {
@@ -186,16 +196,18 @@ export default function PositionsPage() {
       await act("cash-entry", {
         accountId: cashAccount,
         kind: cashKind,
+        direction: cashKind === "adjustment" ? adjustmentDirection : undefined,
         amountCents: cents(cashAmount),
         occurredAt: iso(cashDate),
         note: cashNote,
         taxCategory: "unknown",
-        idempotencyKey: newKey(),
+        idempotencyKey: cashKey.current,
       });
+      cashKey.current = newKey();
       setCashAmount("");
       setCashNote("");
       setNotice("Cash entry added to the append-only ledger.");
-    } catch { /* Message is shown above the forms. */ }
+    } catch (err) { reportError(err); }
   }
 
   async function submitSettlement(e: FormEvent<HTMLFormElement>) {
@@ -213,7 +225,7 @@ export default function PositionsPage() {
       setNotice("Settlement saved. Gross payout and net result remain separate.");
       setPayout("");
       setSettleId("");
-    } catch { /* Message is shown above the forms. */ }
+    } catch (err) { reportError(err); }
   }
 
   async function loadCsv(file?: File) {
@@ -232,7 +244,7 @@ export default function PositionsPage() {
     try {
       const result = await act("import-preview", { csv: csvText });
       setPreview(result as typeof preview);
-    } catch { setPreview(null); }
+    } catch (err) { setPreview(null); reportError(err); }
   }
 
   async function confirmCsv() {
@@ -241,7 +253,7 @@ export default function PositionsPage() {
       setNotice(`${String(result.created ?? 0)} draft rows imported. Review and post actual fills individually.`);
       setPreview(null);
       setCsvText("");
-    } catch { /* Message is shown above the forms. */ }
+    } catch (err) { reportError(err); }
   }
 
   async function exportTax() {
@@ -255,7 +267,7 @@ export default function PositionsPage() {
       anchor.click();
       URL.revokeObjectURL(url);
       setNotice(`Exported actual ledger records for ${year} in ${exportTz}. This is not a filed return or tax determination.`);
-    } catch { /* Message is shown above the forms. */ }
+    } catch (err) { reportError(err); }
   }
 
   async function exportWorkbook() {
@@ -272,8 +284,7 @@ export default function PositionsPage() {
       URL.revokeObjectURL(url);
       setNotice(`Exported actual ledger records for ${year} in ${exportTz}. This is not a filed return or tax determination.`);
     } catch (err) {
-      const apiError = err as { data?: { error?: string }; message?: string };
-      setError(apiError.data?.error ?? apiError.message ?? "Workbook export failed.");
+      reportError(err);
     } finally {
       setBusy(false);
     }
@@ -302,14 +313,14 @@ export default function PositionsPage() {
     try {
       await act("reverse", { entryId: id, occurredAt: new Date().toISOString(), note, idempotencyKey: newKey() });
       setNotice("A reversal was appended. The original entry remains available for audit.");
-    } catch { /* Message is shown above the forms. */ }
+    } catch (err) { reportError(err); }
   }
 
   async function postPosition(id: string) {
     try {
       await act("post", { positionId: id });
       setNotice("Position posted. Recorded cash and configured exposure checks were applied.");
-    } catch { /* Message is shown above the forms. */ }
+    } catch (err) { reportError(err); }
   }
 
   if (query.isLoading) return (
@@ -425,7 +436,8 @@ export default function PositionsPage() {
           <PanelTitle icon={<ArrowDownLeft className="h-4 w-4" />} eyebrow="Append-only entry" title="Cash movement or fee" />
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Account"><select required className={inputStyle} value={cashAccount} onChange={(e) => setCashAccount(e.target.value)}><option value="">Select account</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></Field>
-            <Field label="Entry type"><select className={inputStyle} value={cashKind} onChange={(e) => setCashKind(e.target.value as typeof cashKind)}><option value="deposit">Deposit</option><option value="withdrawal">Withdrawal</option><option value="fee">Fee</option></select></Field>
+            <Field label="Entry type"><select className={inputStyle} value={cashKind} onChange={(e) => setCashKind(e.target.value as typeof cashKind)}><option value="deposit">Deposit</option><option value="withdrawal">Withdrawal</option><option value="fee">Fee</option><option value="adjustment">Correction adjustment</option></select></Field>
+            {cashKind === "adjustment" && <Field label="Adjustment direction"><select className={inputStyle} value={adjustmentDirection} onChange={(e) => setAdjustmentDirection(e.target.value as typeof adjustmentDirection)}><option value="increase">Increase recorded cash</option><option value="decrease">Decrease recorded cash</option></select></Field>}
             <Field label="Amount ($)"><input required inputMode="decimal" className={inputStyle} value={cashAmount} onChange={(e) => setCashAmount(e.target.value)} /></Field>
             <Field label="Date"><input required type="datetime-local" className={inputStyle} value={cashDate} onChange={(e) => setCashDate(e.target.value)} /></Field>
             <Field label="Note / evidence reference"><input className={inputStyle} value={cashNote} onChange={(e) => setCashNote(e.target.value)} /></Field>
@@ -567,7 +579,7 @@ function AccountCard({ account }: { account: LedgerAccount }) {
   return <article className="rounded-xl border bg-card p-4 md:p-5" data-testid={`account-${account.id}`}>
     <div className="flex items-start justify-between gap-3">
       <div><h3 className="font-bold">{account.name}</h3><p className="mt-1 font-mono text-[10px] uppercase tracking-[0.15em] text-muted-foreground">{account.platform} · {account.timezone}</p></div>
-      <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-semibold ${account.cashVerified ? "bg-primary/10 text-primary" : "bg-amber-500/10 text-amber-800 dark:text-amber-300"}`}><span className={`h-1.5 w-1.5 rounded-full ${account.cashVerified ? "bg-primary" : "bg-amber-600"}`} />{account.cashVerified ? "Statement checked" : "Balance unverified"}</span>
+      <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-semibold ${account.cashVerified ? "bg-primary/10 text-primary" : "bg-amber-500/10 text-amber-800 dark:text-amber-300"}`}><span className={`h-1.5 w-1.5 rounded-full ${account.cashVerified ? "bg-primary" : "bg-amber-600"}`} />{account.cashVerified ? "Opening statement checked" : "Opening balance unverified"}</span>
     </div>
     <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 border-t pt-4">
       <AccountValue label="Recorded cash" value={usd(account.cashBalanceCents)} prominent />

@@ -37,8 +37,11 @@ separate values. Configured exposure limits are checked when posting a draft.
 - Deposits, withdrawals, and fees are separately dated cash entries. A
   withdrawal or fee cannot make recorded cash negative.
 - Correct a posted cash entry by appending its reversal with a correction note.
-  Never rewrite or delete the original audit record. Review all related
-  position and settlement entries after a correction.
+  Reversing a position-related entry reverses every cash entry for that
+  position together, including stake, fee and settlement. Never rewrite or
+  delete the original audit record. A correction adjustment is available for
+  statement differences such as an incorrect opening amount; include a note
+  and evidence reference.
 
 ## CSV imports
 
