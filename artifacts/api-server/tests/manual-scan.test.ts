@@ -6,6 +6,12 @@ import type { ScannerPrincipal } from "../src/middlewares/scanner-access";
 import { createScannerIdentity, isVerifiedOwner } from "../src/middlewares/scanner-identity";
 import { clerkMiddleware, getAuth } from "@clerk/express";
 import { generateKeyPairSync, sign } from "node:crypto";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { spawnSync } from "node:child_process";
+import scannerRouter from "../src/routes/scanner";
+import { GetScannerDashboardResponse } from "@workspace/api-zod";
 import "./hedges.test";
 import "./comparison-export.test";
 import "./backup-health.test";
@@ -147,6 +153,28 @@ test("only the configured verified primary email grants owner permission", () =>
 });
 
 test("a signed Clerk session cookie reaches real identity middleware; forged cookies do not", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "parlay-dashboard-auth-"));
+  const db = join(dir, "fixture.db");
+  const previousDb = process.env.ARB_DB_PATH;
+  const previousPython = process.env.PYTHONPATH;
+  const offlinePython = resolve("tests/offline-python");
+  const setup = spawnSync("python", ["-c", `
+import sys
+from src.arb_alert_bot import init_db
+c = init_db(sys.argv[1])
+c.execute("""INSERT INTO scan_runs
+    (ran_at, sport, status, events_found, arbs_detected)
+    VALUES ('2026-01-01T00:00:00+00:00', 'private-history-fixture', 'ok', 7, 0)""")
+c.commit()
+c.close()
+`, db], {
+    cwd: resolve("../../parlay-nj-arb-scanner"), encoding: "utf8",
+    env: { ...process.env, PYTHONPATH: offlinePython },
+  });
+  assert.equal(setup.status, 0, setup.stderr);
+  const before = await readFile(db);
+  process.env.ARB_DB_PATH = db;
+  process.env.PYTHONPATH = offlinePython;
   const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const app = express();
   app.use(express.json());
@@ -161,13 +189,17 @@ test("a signed Clerk session cookie reaches real identity middleware; forged coo
     next();
   });
   let profileReads = 0;
+  let configuredOwner: string | undefined = "owner@example.test";
+  let profileUnavailable = false;
   app.use(createScannerIdentity(undefined, async (subject) => {
     profileReads++;
+    if (profileUnavailable) throw new Error("private-provider-error-must-not-leak");
     return subject === "user_owner" ? ownerProfile : {
       ...ownerProfile, emailAddresses: [{ ...ownerProfile.emailAddresses[0], emailAddress: "viewer@example.test" }],
     };
-  }, () => "owner@example.test"));
+  }, () => configuredOwner));
   let starts = 0;
+  app.use("/api", scannerRouter);
   app.use("/api", createManualScanRouter(async () => { starts++; return { code: 202, data: response }; }));
   const server = app.listen(0, "127.0.0.1");
   await new Promise<void>((done) => server.on("listening", done));
@@ -198,6 +230,42 @@ test("a signed Clerk session cookie reaches real identity middleware; forged coo
     });
   }
   try {
+    const dashboard = (session?: string, headers: Record<string, string> = {}) =>
+      fetch(`${base}/api/scanner/dashboard`, {
+        headers: { ...headers, ...(session ? { Cookie: session } : {}) },
+      });
+    for (const [session, headers, expected] of [
+      [undefined, {}, 401],
+      [undefined, { "X-User-Id": "user_owner", "X-Scanner-Owner": "true" }, 401],
+      [cookie("user_owner", true), {}, 401],
+      [cookie("user_viewer"), {}, 403],
+    ] as const) {
+      const denied = await dashboard(session, headers);
+      assert.equal(denied.status, expected);
+      assert.equal(denied.headers.get("cache-control"), "no-store");
+      const body = await denied.json();
+      assert.deepEqual(Object.keys(body), ["error"]);
+      assert.ok(!JSON.stringify(body).includes("private-history-fixture"));
+    }
+    const saved = await dashboard(cookie("user_owner"));
+    assert.equal(saved.status, 200);
+    assert.equal(saved.headers.get("cache-control"), "no-store");
+    const snapshot = GetScannerDashboardResponse.parse(await saved.json());
+    assert.ok(JSON.stringify(snapshot).includes("private-history-fixture"));
+    assert.deepEqual(await readFile(db), before, "Reading history must not mutate the store");
+    assert.equal(starts, 0, "Reading history must never start a paid scan");
+
+    configuredOwner = undefined;
+    assert.equal((await dashboard(cookie("user_owner"))).status, 403);
+    configuredOwner = "owner@example.test";
+    profileUnavailable = true;
+    const unavailable = await dashboard(cookie("user_owner"));
+    assert.equal(unavailable.status, 503);
+    assert.ok(!JSON.stringify(await unavailable.json()).includes("private-provider-error"));
+    profileUnavailable = false;
+    assert.equal((await dashboard()).status, 401, "A previous owner request grants no anonymous access");
+    // Count the manual-scan checks independently from the read-only checks above.
+    profileReads = 0;
     assert.equal((await submit()).status, 401);
     assert.equal((await submit(cookie("user_owner", true))).status, 401);
     const viewer = await submit(cookie("user_viewer"));
@@ -209,5 +277,10 @@ test("a signed Clerk session cookie reaches real identity middleware; forged coo
     assert.equal(profileReads, 2);
   } finally {
     await new Promise<void>((done) => server.close(() => done()));
+    if (previousDb === undefined) delete process.env.ARB_DB_PATH;
+    else process.env.ARB_DB_PATH = previousDb;
+    if (previousPython === undefined) delete process.env.PYTHONPATH;
+    else process.env.PYTHONPATH = previousPython;
+    await rm(dir, { recursive: true, force: true });
   }
 });
