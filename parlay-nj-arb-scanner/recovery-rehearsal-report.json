@@ -1,0 +1,47 @@
+{
+  "checks": {
+    "allTablesAndHistoryMatch": true,
+    "attemptsRemaining": 0,
+    "dashboardScansPausedUntil": "2026-12-04T06:22:07.127916+00:00",
+    "historyRows": {
+      "dashboard_scan_jobs": 3,
+      "event_snapshots": 47,
+      "hedge_comparisons": 112,
+      "kalshi_scan_runs": 4,
+      "observations": 10,
+      "scan_runs": 12,
+      "seen_arbs": 0,
+      "spend_reconciliations": 0,
+      "spend_requests": 0,
+      "spend_scans": 0
+    },
+    "holdSurvivesReopen": true,
+    "interruptedWork": {
+      "dashboard_scan_jobs": {
+        "checked": 0,
+        "result": "not_present_in_selected_snapshot"
+      },
+      "spend_requests": {
+        "checked": 0,
+        "result": "not_present_in_selected_snapshot"
+      },
+      "spend_scans": {
+        "checked": 0,
+        "result": "not_present_in_selected_snapshot"
+      }
+    },
+    "tableCount": 12
+  },
+  "format": 1,
+  "generation": "scanner-20261203T061944650403Z-f09f98dbd7374ca498f342619ffc7451.sqlite3",
+  "liveStoreOpened": false,
+  "oddsRequested": false,
+  "rehearsedAt": "2026-12-03T06:22:07.129035+00:00",
+  "remoteWritesOrDeletes": false,
+  "result": "passed",
+  "scannerWorkersStarted": false,
+  "scope": "selected remote snapshot only; not current live-history completeness",
+  "sha256": "5028b837c19594a07bb7aaf06403372e7428730524880e3bf284ec9853539523",
+  "snapshotCreatedAt": "2026-12-03T06:19:44.700352+00:00",
+  "temporaryFilesRemoved": true
+}

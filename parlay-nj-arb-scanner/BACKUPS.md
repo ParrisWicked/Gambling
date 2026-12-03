@@ -220,6 +220,68 @@ offline and makes no network calls; the download necessarily needs network.
 Use the offline restore procedure below only during an explicitly approved
 recovery with every process stopped. Keep the recovery spending hold intact.
 
+### Rehearse restoration of an actual remote generation
+
+The separate operator-only rehearsal downloads a selected existing recovery
+copy, restores it **only into a fresh private temporary directory**, and checks
+the restored history. It cannot accept a restore destination or change
+`ARB_DB_PATH`. The running API does not need to be stopped for this rehearsal:
+`--offline` is passed to restore for the isolated target, which has no workers.
+This is not permission to restore the live store while its processes run.
+
+```sh
+# List existing completion receipts; this makes no backup or remote changes:
+python -m src.store_backup_remote list
+# Select one exact returned name, removing only the .verified.json suffix:
+python -m src.recovery_rehearsal scanner-YYYYMMDDTHHMMSSffffffZ-ID.sqlite3 \
+  --accept-snapshot-history
+```
+
+Replace the example with an actual listed generation. The exact name and
+history-acceptance flag are required; there is no implicit "latest", scheduler,
+HTTP route, UI control, or custom target. The built transport and private
+storage access described above are required. A missing receipt, failed
+download, invalid snapshot or failed acceptance check exits nonzero and emits
+only a fixed sanitized failure report, never raw provider/SQLite errors.
+
+The rehearsal uses `store_backup_remote.download_verified` to check the
+receipt, full-file SHA-256, byte length and embedded manifest. Then it invokes
+`store_backup.restore` with both offline/history confirmations against an
+absent temporary target. It verifies:
+
+- Every table's schema, row count and complete row fingerprint, including
+  observations, alert/dedup records, scan/quota history, comparisons, full quote
+  snapshots, additive tables, SQLite sequences and spending records.
+- Original job/request IDs, start times and all other fields, allowing only
+  documented interrupted-job changes: queued/running dashboard and spending
+  scans fail with stale process identities removed; in-flight spending requests
+  become uncertain. No saved job resumes. A snapshot with no unfinished work
+  reports `not_present_in_selected_snapshot`, **not** a fabricated interruption
+  pass. Synthetic fixtures cover these transformations separately.
+- Required legacy additive migrations, a persisted hold lasting at least a
+  full rolling 24 hours from restore (preserving a longer saved hold), zero
+  available dashboard attempts, and the same hold/status after reopening.
+- Owner-only snapshot/target permissions and unchanged downloaded bytes.
+
+Success prints a sanitized JSON report with the selected generation, SHA-256,
+snapshot/rehearsal times, allowlisted history counts, check outcomes and the
+**temporary copy's** hold expiry. It omits private row contents/IDs, local and
+bucket paths, arbitrary table names, credentials and raw errors. Save stdout
+to a separate operator report file if required; never redirect it over a store
+or snapshot. The JSON is emitted only after private temporary files are
+removed. A force-killed process can leave private temporary files that need
+operator cleanup; do not run scanners against them.
+
+There is no live database connection, environment change, scanner/worker start,
+odds request, webhook, upload, deletion, or backup-health update. The only
+remote operations are downloading the selected receipt and snapshot. A pass
+proves **that selected copy** restores all history it contains; it does not
+prove that newer observations are backed up, certify a second/off-site copy,
+establish current backup health, or test storage dependency upgrades/deletion
+protection. Keep those checks separate. See [BACKUP_DRILL.md](BACKUP_DRILL.md)
+and [recovery-rehearsal-report.json](recovery-rehearsal-report.json) for actual
+rehearsal evidence.
+
 `ARB_BACKUP_TRANSPORT` optionally overrides the absolute built
 `artifacts/api-server/dist/backup-storage.mjs` path for custom packaging.
 It is an operator setting, never browser input. The API sets it automatically.
