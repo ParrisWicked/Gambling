@@ -6,28 +6,34 @@
  * OpenAPI spec version: 0.1.0
  */
 import {
+  useMutation,
   useQuery
 } from '@tanstack/react-query';
 import type {
   DataTag,
   DefinedInitialDataOptions,
   DefinedUseQueryResult,
+  MutationFunction,
   QueryClient,
   QueryFunction,
   QueryKey,
   UndefinedInitialDataOptions,
+  UseMutationOptions,
+  UseMutationResult,
   UseQueryOptions,
   UseQueryResult
 } from '@tanstack/react-query';
 
 import type {
   HealthStatus,
+  ManualScanInput,
+  ManualScanStatus,
   ScannerDashboard,
   ScannerError
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
-import type { ErrorType } from '../custom-fetch';
+import type { ErrorType , BodyType } from '../custom-fetch';
 
 type AwaitedInput<T> = PromiseLike<T> | T;
 
@@ -52,6 +58,196 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getGetManualScanUrl = () => {
+
+
+
+
+  return `/api/scanner/manual-scan`
+}
+
+/**
+ * @summary Read manual scan access, limits and latest progress without scanning
+ */
+export const getManualScan = async ( options?: Parameters<typeof customFetch>[1]): Promise<ManualScanStatus> => {
+
+  return customFetch<ManualScanStatus>(getGetManualScanUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetManualScanQueryKey = () => {
+    return [
+    `/api/scanner/manual-scan`
+    ] as const;
+    }
+
+
+export const getGetManualScanQueryOptions = <TData = Awaited<ReturnType<typeof getManualScan>>, TError = ErrorType<ScannerError>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getManualScan>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetManualScanQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getManualScan>>> = ({ signal }) => getManualScan({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getManualScan>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetManualScanQueryResult = NonNullable<Awaited<ReturnType<typeof getManualScan>>>
+export type GetManualScanQueryError = ErrorType<ScannerError>
+
+
+export function useGetManualScan<TData = Awaited<ReturnType<typeof getManualScan>>, TError = ErrorType<ScannerError>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getManualScan>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getManualScan>>,
+          TError,
+          Awaited<ReturnType<typeof getManualScan>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetManualScan<TData = Awaited<ReturnType<typeof getManualScan>>, TError = ErrorType<ScannerError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getManualScan>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getManualScan>>,
+          TError,
+          Awaited<ReturnType<typeof getManualScan>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetManualScan<TData = Awaited<ReturnType<typeof getManualScan>>, TError = ErrorType<ScannerError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getManualScan>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Read manual scan access, limits and latest progress without scanning
+ */
+
+export function useGetManualScan<TData = Awaited<ReturnType<typeof getManualScan>>, TError = ErrorType<ScannerError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getManualScan>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetManualScanQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getStartManualScanUrl = () => {
+
+
+
+
+  return `/api/scanner/manual-scan`
+}
+
+/**
+ * Requires a Clerk-verified session whose verified primary email matches the configured owner and X-Scanner-Intent set to manual-scan. Unconfigured authorization fails closed.
+ * @summary Start one confirmed, authenticated, quota-limited scan without alerts
+ */
+export const startManualScan = async (manualScanInput: ManualScanInput, options?: Parameters<typeof customFetch>[1]): Promise<ManualScanStatus> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<ManualScanStatus>(getStartManualScanUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(manualScanInput)
+  }
+);}
+
+
+
+
+
+export const getStartManualScanMutationKey = () => ['startManualScan'] as const;
+
+export const getStartManualScanMutationOptions = <TError = ErrorType<ScannerError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startManualScan>>, TError,StartManualScanMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof startManualScan>>, TError,StartManualScanMutationVariables, TContext> => {
+
+const mutationKey = getStartManualScanMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof startManualScan>>, StartManualScanMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  startManualScan(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type StartManualScanMutationResult = NonNullable<Awaited<ReturnType<typeof startManualScan>>>
+    export type StartManualScanMutationBody = BodyType<ManualScanInput>
+    export type StartManualScanMutationError = ErrorType<ScannerError>
+    export type StartManualScanMutationVariables = {data: BodyType<ManualScanInput>}
+
+    /**
+ * @summary Start one confirmed, authenticated, quota-limited scan without alerts
+ */
+export const useStartManualScan = <TError = ErrorType<ScannerError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startManualScan>>, TError,StartManualScanMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof startManualScan>>,
+        TError,
+        StartManualScanMutationVariables,
+        TContext
+      > => {
+      return useMutation(getStartManualScanMutationOptions(options), queryClient);
+    }
 
 export const getGetScannerDashboardUrl = () => {
 

@@ -5,6 +5,7 @@ place wagers or automate sportsbook accounts.
 """
 
 import argparse
+import fcntl
 import hashlib
 import json
 import math
@@ -1051,6 +1052,16 @@ def run_once(
 
 
 def acquire_lock(lock_path: str, stale_file_seconds: int = LOCK_STALE_FILE_SECONDS) -> None:
+    # Serialize stale-PID reclamation. Without a stable guard, two starters can
+    # both observe a dead PID and one can unlink the other's newly acquired lock.
+    lock_file = Path(lock_path).expanduser()
+    lock_file.parent.mkdir(parents=True, exist_ok=True)
+    with open(str(lock_file) + ".guard", "a", encoding="utf-8") as guard:
+        fcntl.flock(guard, fcntl.LOCK_EX)
+        _acquire_pid_lock(lock_path, stale_file_seconds)
+
+
+def _acquire_pid_lock(lock_path: str, stale_file_seconds: int) -> None:
     lock_file = Path(lock_path).expanduser()
     lock_file.parent.mkdir(parents=True, exist_ok=True)
     flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY

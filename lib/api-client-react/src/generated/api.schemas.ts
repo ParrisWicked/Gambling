@@ -5,6 +5,41 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export interface ManualScanInput {
+  requestId: string;
+  confirmCredits: true;
+}
+
+export type ManualScanJobState = typeof ManualScanJobState[keyof typeof ManualScanJobState];
+
+
+export const ManualScanJobState = {
+  queued: 'queued',
+  running: 'running',
+  succeeded: 'succeeded',
+  failed: 'failed',
+} as const;
+
+export interface ManualScanJob {
+  id: string;
+  state: ManualScanJobState;
+  startedAt: string;
+  /** @nullable */
+  finishedAt: string | null;
+  message: string;
+}
+
+export interface ManualScanStatus {
+  authorized: boolean;
+  message: string;
+  cooldownSeconds: number;
+  dailyLimit: number;
+  attemptsRemaining: number;
+  /** @nullable */
+  nextAllowedAt: string | null;
+  job: ManualScanJob | null;
+}
+
 export interface ScannerError {
   error: string;
 }

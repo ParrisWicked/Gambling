@@ -49,7 +49,7 @@ export default function Overview() {
           <EmptyPanel
             title={empty ? "Nothing recorded yet, and that is expected" : "No opportunities saved"}
             body={empty
-              ? <>The earlier live test wrote to a temporary database that no longer exists, so there is no history to show. Run a scan from the shell when you are ready; each run spends API credits. This page only reads what was saved.</>
+              ? <>No saved scan history is available. The controlled scan action above requires sign-in and explicit credit-use confirmation. Refreshing saved data never spends credits.</>
               : <>Scans have run, but none cleared the minimum ROI of {data.settings.minRoiPct}% within the quote age limit. That is the normal outcome for most scans.</>}
             command={data.settings.scanCommand}
           />

@@ -9,6 +9,7 @@ import Overview from '@/pages/overview';
 import Opportunities from '@/pages/opportunities';
 import HistoryPage from '@/pages/history';
 import SettingsPage from '@/pages/settings';
+import { AuthProvider, AuthCacheBoundary, PrivateDashboard, Landing, SignInPage, SignUpPage } from '@/components/auth';
 import {
   Route,
   Switch,
@@ -20,12 +21,12 @@ const queryClient = new QueryClient();
 
 function Router() {
   return (
-    // Keep a shared shell (sidebar, navbar) outside the boundary so it
-    // survives a page crash.
+    <PrivateDashboard>
+    {/* Keep the shared shell outside the boundary so it survives a page crash. */}
     <Shell>
     <RoutedErrorBoundary>
       <Switch>
-        <Route path="/" component={Overview} />
+        <Route path="/dashboard" component={Overview} />
         <Route path="/opportunities" component={Opportunities} />
         <Route path="/history" component={HistoryPage} />
         <Route path="/settings" component={SettingsPage} />
@@ -33,6 +34,7 @@ function Router() {
       </Switch>
     </RoutedErrorBoundary>
     </Shell>
+    </PrivateDashboard>
   );
 }
 
@@ -43,14 +45,22 @@ function RoutedErrorBoundary({ children }: { children: ReactNode }) {
 
 function App() {
   return (
-    <QueryClientProvider client={queryClient}>
+    <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
+      <AuthProvider>
+      <QueryClientProvider client={queryClient}>
+      <AuthCacheBoundary />
       <TooltipProvider>
-        <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
-          <Router />
-        </WouterRouter>
+        <Switch>
+          <Route path="/" component={Landing} />
+          <Route path="/sign-in/*?" component={SignInPage} />
+          <Route path="/sign-up/*?" component={SignUpPage} />
+          <Route><Router /></Route>
+        </Switch>
         <Toaster />
       </TooltipProvider>
-    </QueryClientProvider>
+      </QueryClientProvider>
+      </AuthProvider>
+    </WouterRouter>
   );
 }
 

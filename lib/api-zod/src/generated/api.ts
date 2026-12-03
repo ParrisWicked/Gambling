@@ -9,6 +9,56 @@ import * as zod from 'zod';
 
 
 /**
+ * @summary Read manual scan access, limits and latest progress without scanning
+ */
+export const GetManualScanResponse = zod.object({
+  "authorized": zod.boolean(),
+  "message": zod.string(),
+  "cooldownSeconds": zod.int(),
+  "dailyLimit": zod.int(),
+  "attemptsRemaining": zod.int(),
+  "nextAllowedAt": zod.string().nullable(),
+  "job": zod.union([zod.object({
+  "id": zod.string(),
+  "state": zod.enum(['queued', 'running', 'succeeded', 'failed']),
+  "startedAt": zod.string(),
+  "finishedAt": zod.string().nullable(),
+  "message": zod.string()
+}),zod.null()])
+})
+
+
+/**
+ * Requires a Clerk-verified session whose verified primary email matches the configured owner and X-Scanner-Intent set to manual-scan. Unconfigured authorization fails closed.
+ * @summary Start one confirmed, authenticated, quota-limited scan without alerts
+ */
+export const StartManualScanHeader = zod.object({
+  "X-Scanner-Intent": zod.enum(['manual-scan'])
+})
+
+export const StartManualScanBody = zod.object({
+  "requestId": zod.uuid(),
+  "confirmCredits": zod.literal(true)
+})
+
+export const StartManualScanResponse = zod.object({
+  "authorized": zod.boolean(),
+  "message": zod.string(),
+  "cooldownSeconds": zod.int(),
+  "dailyLimit": zod.int(),
+  "attemptsRemaining": zod.int(),
+  "nextAllowedAt": zod.string().nullable(),
+  "job": zod.union([zod.object({
+  "id": zod.string(),
+  "state": zod.enum(['queued', 'running', 'succeeded', 'failed']),
+  "startedAt": zod.string(),
+  "finishedAt": zod.string().nullable(),
+  "message": zod.string()
+}),zod.null()])
+})
+
+
+/**
  * @summary Read saved scanner data without making paid API requests
  */
 export const GetScannerDashboardResponse = zod.object({

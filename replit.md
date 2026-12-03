@@ -1,6 +1,6 @@
 # Parlay NJ Arb Scanner
 
-An observation-only Python arbitrage scanner with a read-only web dashboard for saved odds observations, payout math, scan history and quota.
+An observation-only Python arbitrage scanner with a private owner-only web dashboard for saved odds observations, payout math, scan history and quota. Clerk verifies sign-in; the configured owner's verified primary email is required for data access and manual scans.
 
 ## Run & Operate
 
@@ -23,8 +23,9 @@ An observation-only Python arbitrage scanner with a read-only web dashboard for 
 ## Where things live
 
 - `parlay-nj-arb-scanner/`: Python scanner and SQLite source of truth; run tests with `cd parlay-nj-arb-scanner && python -m unittest discover -s tests -v`.
-- `artifacts/parlay-dashboard/`: React frontend at `/`; reads saved data only.
+- `artifacts/parlay-dashboard/`: React frontend; public introduction at `/`, private scanner at `/dashboard`.
 - `artifacts/api-server/src/routes/scanner.ts`: read-only Python subprocess bridge at `/api/scanner/dashboard`.
+- `parlay-nj-arb-scanner/MANUAL_SCANS.md`: access-control integration contract, manual-scan safety limits, and offline test commands.
 - Run a paid scan explicitly with `cd parlay-nj-arb-scanner && python src/arb_alert_bot.py --once --no-alerts`. Never run live scans merely to refresh or render the UI.
 - Relative runtime database and lock paths resolve from the scanner project directory. Do not replace SQLite with PostgreSQL.
 
@@ -36,7 +37,7 @@ _Populate as you build — non-obvious choices a reader couldn't infer from the 
 
 - No wagers, sportsbook account automation, or automatic paid scans from the dashboard.
 - Save opportunities independently from webhook delivery. Never describe historic quotes as current; unknown timestamps remain unverified.
-- Dashboard has no login. Before public publishing, add appropriate access controls and decide how SQLite will persist in that environment.
+- Owner access is configured with `SCANNER_OWNER_EMAIL`; never grant permission from browser flags or first-user registration. SQLite persistence still requires a single persistent shared local store.
 
 ## User preferences
 

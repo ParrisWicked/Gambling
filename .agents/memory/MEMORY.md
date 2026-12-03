@@ -1,1 +1,2 @@
 - [ParlayAPI Python SDK usage](parlay-api-sdk.md) — SDK 0.3.3 `odds()` has no `include_live` argument; pre-game is the endpoint default.
+- [Manual scan access](manual-scan-access.md) — paid scans depend on verified server-side sign-in and explicit permission; never add a temporary public bypass.

@@ -11,6 +11,71 @@ tags:
   - name: health
     description: Health operations
 paths:
+  /scanner/manual-scan:
+    get:
+      operationId: getManualScan
+      summary: Read manual scan access, limits and latest progress without scanning
+      responses:
+        "200":
+          description: Access and scan status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ManualScanStatus" }
+        "503":
+          description: Scan controller unavailable
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ScannerError" }
+    post:
+      operationId: startManualScan
+      summary: Start one confirmed, authenticated, quota-limited scan without alerts
+      description: Requires a Clerk-verified session whose verified primary email matches the configured owner and X-Scanner-Intent set to manual-scan. Unconfigured authorization fails closed.
+      parameters:
+        - in: header
+          name: X-Scanner-Intent
+          required: true
+          schema: { type: string, enum: [manual-scan] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ManualScanInput" }
+      responses:
+        "202":
+          description: Accepted or idempotently returned existing attempt
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ManualScanStatus" }
+        "400":
+          description: Explicit confirmation and a UUID request ID are required
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ScannerError" }
+        "401":
+          description: Sign-in required
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ScannerError" }
+        "403":
+          description: Scan permission or same-origin intent missing
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ScannerError" }
+        "409":
+          description: Another scan is active
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ScannerError" }
+        "429":
+          description: Cooldown or rolling daily quota reached
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ScannerError" }
+        "503":
+          description: Scan controller or API configuration unavailable
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ScannerError" }
   /scanner/dashboard:
     get:
       operationId: getScannerDashboard
@@ -22,6 +87,16 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ScannerDashboard"
+        "401":
+          description: Sign-in required
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ScannerError" }
+        "403":
+          description: Verified scanner owner required
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ScannerError" }
         "503":
           description: Scanner data could not be read
           content:
@@ -43,6 +118,36 @@ paths:
                 $ref: "#/components/schemas/HealthStatus"
 components:
   schemas:
+    ManualScanInput:
+      type: object
+      additionalProperties: false
+      required: [requestId, confirmCredits]
+      properties:
+        requestId: { type: string, format: uuid }
+        confirmCredits: { type: boolean, enum: [true] }
+    ManualScanStatus:
+      type: object
+      required: [authorized, message, cooldownSeconds, dailyLimit, attemptsRemaining, nextAllowedAt, job]
+      properties:
+        authorized: { type: boolean }
+        message: { type: string }
+        cooldownSeconds: { type: integer }
+        dailyLimit: { type: integer }
+        attemptsRemaining: { type: integer }
+        nextAllowedAt: { type: ["string", "null"] }
+        job:
+          oneOf:
+            - { $ref: "#/components/schemas/ManualScanJob" }
+            - { type: "null" }
+    ManualScanJob:
+      type: object
+      required: [id, state, startedAt, finishedAt, message]
+      properties:
+        id: { type: string }
+        state: { type: string, enum: [queued, running, succeeded, failed] }
+        startedAt: { type: string }
+        finishedAt: { type: ["string", "null"] }
+        message: { type: string }
     ScannerError:
       type: object
       required: [error]

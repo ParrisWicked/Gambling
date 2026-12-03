@@ -21,3 +21,10 @@ timeoutMs = 20000
 
 [nix]
 channel = "stable-25_05"
+
+[userenv]
+
+[userenv.shared]
+SCANNER_OWNER_EMAIL = "griffin.mooney@outlook.com"
+
+[userenv.development]

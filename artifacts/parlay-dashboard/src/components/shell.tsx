@@ -4,9 +4,11 @@ import { Gauge, ListFilter, History, SlidersHorizontal, RefreshCw, ShieldAlert, 
 import { cn } from "@/lib/utils";
 import { useScanner, useRefreshSaved, ago, CopyCommand } from "@/lib/scanner";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ManualScan } from "@/components/manual-scan";
+import { SignOutButton } from "@/components/auth";
 
 const NAV = [
-  { href: "/", label: "Overview", icon: Gauge },
+  { href: "/dashboard", label: "Overview", icon: Gauge },
   { href: "/opportunities", label: "Opportunities", icon: ListFilter },
   { href: "/history", label: "History", icon: History },
   { href: "/settings", label: "Settings", icon: SlidersHorizontal },
@@ -24,11 +26,11 @@ export function Shell({ children }: { children: ReactNode }) {
             <div className="font-mono text-[10px] uppercase tracking-[0.25em] text-sidebar-primary">NJ / observe only</div>
             <div className="text-xl font-extrabold leading-none tracking-tight md:mt-1 md:text-2xl">Parlay<span className="text-sidebar-primary">.</span></div>
           </div>
-          <RefreshBtn className="md:hidden" spinning={q.isFetching} onClick={refresh} />
+          <div className="flex items-center gap-2 md:mt-4"><SignOutButton /><RefreshBtn className="md:hidden" spinning={q.isFetching} onClick={refresh} /></div>
         </div>
         <nav className="flex gap-1 overflow-x-auto px-2 pb-2 md:flex-col md:px-3">
           {NAV.map((n) => {
-            const active = n.href === "/" ? loc === "/" : loc.startsWith(n.href);
+            const active = loc.startsWith(n.href);
             return (
               <Link key={n.href} href={n.href} data-testid={`link-${n.label.toLowerCase()}`}
                 className={cn("group relative flex shrink-0 items-center gap-2.5 rounded-md px-3 py-2 text-sm transition-all",
@@ -54,6 +56,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <p data-testid="text-guardrail"><b className="font-semibold">Observation only.</b> Nothing here places wagers or promises winnings. Manually verify current odds, betting limits, and settlement rules at each sportsbook before acting on anything.</p>
         </div>
         <div className="mx-auto max-w-6xl px-4 py-6 md:px-8 md:py-8">
+          <ManualScan />
           {q.isLoading ? <LoadingState /> : q.isError ? <ErrorState onRetry={() => q.refetch()} message={(q.error as { message?: string })?.message} /> : children}
         </div>
       </main>

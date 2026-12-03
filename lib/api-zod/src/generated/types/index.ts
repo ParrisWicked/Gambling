@@ -7,6 +7,10 @@
  */
 
 export * from './healthStatus';
+export * from './manualScanInput';
+export * from './manualScanJob';
+export * from './manualScanJobState';
+export * from './manualScanStatus';
 export * from './scannerDashboard';
 export * from './scannerError';
 export * from './scannerLeg';
