@@ -72,10 +72,93 @@ table counts for the operator's recovery record.
 snapshots to your chosen secure durable storage outside the running deployment.
 Keep multiple dated generations, including one known-good pre-upgrade snapshot.
 Do not check private databases/backups into Git or package them in an app image.
-This change supplies local backup/recovery tools, not an external storage
-service, backup schedule, or a guarantee that a hosting filesystem is durable.
+The automated private App Storage integration below supplies external storage
+and a backup schedule, but does not make the live hosting filesystem durable.
 Choose a backup frequency based on acceptable loss of observations since the
 last snapshot. Verify snapshots after copying them back from storage.
+
+## Automated off-machine backups
+
+The API starts and supervises `src.store_backup_remote schedule` on startup.
+It takes an immediate snapshot, then another **every hour after a successful
+backup** (retrying failures after five minutes). Set
+`ARB_BACKUP_INTERVAL_SECONDS` to an integer between 300 and 86400 to change this.
+This job only backs up the one configured `ARB_DB_PATH`; it never initializes,
+restores, migrates, resumes workers, requests odds, or runs an independent replica.
+A POSIX per-store backup lease prevents overlapping jobs. Do not delete its
+`*.backup.lock` file. Snapshot creation uses the existing online SQLite backup
+and complete verifier above, including committed WAL data.
+
+**Storage:** Replit App Storage, under
+`PRIVATE_OBJECT_DIR/scanner-backups/`. The bucket is private; snapshots are never
+served by an HTTP route, assigned public ACLs, or stored in public asset paths.
+The transport rejects overlap with `PUBLIC_OBJECT_SEARCH_PATHS`. App Storage
+uses TLS in transit and server-side encryption at rest. Access uses the
+Replit-managed sidecar identity: no service key files or signed URLs are logged.
+Keep access to the app and its bucket restricted to trusted operators.
+`PRIVATE_OBJECT_DIR` is provisioned by App Storage and must be available in the
+runtime environment; storage failure does not fall back to local-only success.
+
+Each completed local 0600 snapshot is verified again before upload. Remote
+names contain UTC time and a random ID; create-only uploads cannot overwrite
+an older generation. The job downloads each upload to a separate private
+temporary file, compares its full-file SHA-256, and runs the SQLite verifier
+again before uploading a companion `.verified.json` receipt. Receipts include
+the object name, size, SHA-256, snapshot manifest and verification timestamp.
+Only receipt-bearing snapshots count as completed backups. A failed job never
+updates `backups/last-verified.json` or removes previous remote backups.
+An interrupted upload can leave an unreferenced remote object; do not treat it
+as verified. The local last-verified receipt is convenience metadata, **not**
+proof that the scheduler is currently healthy.
+
+**Retention:** all dated remote generations and receipts are retained
+indefinitely. There is intentionally **no automatic deletion**, rolling
+overwrite, or "latest" object; this protects the last known-good and pre-upgrade
+snapshots even during repeated failures. Storage usage grows over time.
+Any future pruning policy needs explicit operator approval, pinned pre-upgrade
+generations, and a verified surviving recovery copy before deleting anything.
+Temporary local upload/download files are removed after each completed/failed
+attempt; they are not independent live stores.
+
+**Runtime requirements:** one always-running API installation on the shared
+local filesystem with a persistent store, Python, Node, the built API transport,
+and private App Storage access. The hourly interval is not a platform scheduler:
+it cannot run while the API is stopped/asleep or the machine is lost. Restart
+takes a fresh immediate snapshot; failures never cause creation of an empty
+replacement store. Configure an always-running hosting process if an hourly
+recovery point is required. No hosting setting is changed by this integration.
+
+### Operator commands and download drill
+
+Build the API transport with `pnpm --filter @workspace/api-server run build`
+from the workspace root (the normal API workflow already does this). From
+`parlay-nj-arb-scanner/`:
+
+```sh
+# Extra verified backup without a paid scan:
+python -m src.store_backup_remote once
+# List receipt-bearing names in private storage, oldest first:
+python -m src.store_backup_remote list
+# Use an actual name returned above, never the literal example:
+python -m src.store_backup_remote download scanner-YYYYMMDDTHHMMSSffffffZ-ID.sqlite3 \
+  backups/offline-drill.sqlite3
+python -m src.store_backup verify backups/offline-drill.sqlite3
+```
+
+Download checks the remote receipt, SHA-256, size, and embedded table manifest
+before atomically publishing a new owner-only local file. It refuses existing
+destinations and the configured live store path, **even when that store is
+missing**. It does not call `restore`. Downloaded files stay historic snapshots,
+not replicas to run scanners against. The final `verify` command is entirely
+offline and makes no network calls; the download necessarily needs network.
+Use the offline restore procedure below only during an explicitly approved
+recovery with every process stopped. Keep the recovery spending hold intact.
+
+`ARB_BACKUP_TRANSPORT` optionally overrides the absolute built
+`artifacts/api-server/dist/backup-storage.mjs` path for custom packaging.
+It is an operator setting, never browser input. The API sets it automatically.
+Local receipts, private databases and snapshots must remain excluded from Git
+and deployment images.
 
 ## Restore offline
 

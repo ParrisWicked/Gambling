@@ -29,6 +29,7 @@ An observation-only Python arbitrage scanner with a private owner-only web dashb
 - `parlay-nj-arb-scanner/KALSHI.md`: public Kalshi API, supported market matching, fee/depth assumptions and hedge math. The private `/hedges` page uses saved comparisons; its calculator never requests provider data.
 - `parlay-nj-arb-scanner/COMPARISON_SHEET.md`: private `/sheet` grid, saved full-quote snapshots, and owner-only XLSX/CSV exports with conditional settlement math.
 - `parlay-nj-arb-scanner/BACKUPS.md`: verified SQLite backup, offline recovery, and explicit first-install/migration commands. Never initialize an empty replacement for a lost store.
+- The single API supervises hourly verified backups to private Replit App Storage. All dated remote generations are retained; no automatic deletion or public download routes. Backups only run while the API is running; see `BACKUPS.md` for operator download/verification commands.
 - Run a paid scan explicitly with `cd parlay-nj-arb-scanner && python src/arb_alert_bot.py --once --no-alerts`. Never run live scans merely to refresh or render the UI.
 - Relative runtime database and lock paths resolve from the scanner project directory. Do not replace SQLite with PostgreSQL.
 - Existing installations upgrade offline with `cd parlay-nj-arb-scanner && python -m src.store_backup migrate` (no odds requests). Normal scanner startup requires an initialized existing store.
