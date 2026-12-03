@@ -8,7 +8,8 @@
     "build": "node ./build.mjs",
     "start": "node --enable-source-maps ./dist/index.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node test.mjs"
+    "test": "node test.mjs && node --test tests/backup-storage-integration.test.mjs",
+    "test:backup-storage:integration": "node backup-storage-integration.mjs"
   },
   "dependencies": {
     "@clerk/express": "^2.1.100",

@@ -221,6 +221,56 @@ It is an operator setting, never browser input. The API sets it automatically.
 Local receipts, private databases and snapshots must remain excluded from Git
 and deployment images.
 
+## Storage dependency upgrade check
+
+Before accepting an upgrade to `@google-cloud/storage` (or changing the backup
+transport/authentication), run this **opt-in** check from the workspace root
+in an environment with private App Storage and the Replit sidecar available:
+
+```sh
+ARB_BACKUP_STORAGE_INTEGRATION=1 pnpm --filter @workspace/api-server run test:backup-storage:integration
+```
+
+Without the exact `=1` opt-in the command exits nonzero **before** building or
+contacting cloud storage. A missing/invalid private directory, a public-path
+overlap, unavailable sidecar, or cloud failure also fails rather than skipping
+or substituting fake storage. SDK 9 previously compiled successfully but failed
+sidecar project discovery; SDK 7 worked. Compilation and offline mocks alone
+are not enough evidence to accept a new storage dependency.
+
+The command builds **only** the current `src/backup-storage.ts` against the
+installed SDK (external, as in the API build), then exercises
+`src.store_backup_remote` with a new temporary synthetic SQLite store. It never
+starts the API/scheduler, reads the configured live database, performs a scan,
+restores data, adds routes, or modifies saved environment settings. Python
+socket access is blocked; only the real Node byte transport contacts storage.
+Live database/lock paths, custom transport overrides, paid API credentials,
+webhook settings and alternate Google authentication are not inherited.
+
+Each invocation creates a random private namespace:
+`PRIVATE_OBJECT_DIR/backup-storage-integration/<random-run-id>/scanner-backups/`.
+It checks empty-prefix listing; real CRC32C-validated snapshot/receipt upload
+and download; receipt listing; SHA-256, byte length, complete table inventory
+and offline SQLite integrity; and a real **412 precondition rejection** when
+attempting to overwrite either object type with different bytes. It re-downloads
+both originals to prove they survived. Local-only tampering checks prove a
+wrong SHA or changed SQLite content cannot be accepted. The fixture includes
+committed WAL data and an additive table with a BLOB, not private observations.
+
+**Cloud effects:** each successful run retains two small synthetic objects
+(one snapshot and one receipt) in its isolated private test namespace. Failed
+runs may retain fewer objects. There is no deletion, production-prefix listing,
+public ACL, or automatic pruning. Temporary local stores, receipts and the
+transport bundle are removed on normal exit, including handled failures.
+Success prints fixed `PASS` labels only; failures do not expose SDK objects,
+credentials, bucket paths or database contents. A killed process may leave
+local temporary files; those are synthetic and are never recovery copies.
+
+The ordinary Python discovery suite and `pnpm --filter @workspace/api-server
+test` remain offline. The latter checks the integration launcher's opt-in and
+isolation guards without cloud access. This cloud command is a separate,
+explicit pre-upgrade gate, not part of ordinary tests or startup.
+
 ## Restore offline
 
 1. Disable incoming requests and stop **all** API instances, detached dashboard
