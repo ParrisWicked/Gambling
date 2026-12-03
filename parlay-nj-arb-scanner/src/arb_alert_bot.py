@@ -18,7 +18,10 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-SCHEMA_VERSION = 3
+try:  # Also supports the documented `python src/arb_alert_bot.py` command.
+    from .store import SCHEMA_VERSION, RECOVERY_WINDOW, connect_store, validate_store
+except ImportError:
+    from store import SCHEMA_VERSION, RECOVERY_WINDOW, connect_store, validate_store
 
 SPORTS = [
     "basketball_nba",
@@ -143,11 +146,10 @@ def round_stake(amount: float, step: float) -> float:
     return round(round(float(amount) / float(step)) * float(step), 2)
 
 
-def init_db(db_path: str) -> sqlite3.Connection:
-    if db_path != ":memory:" and not db_path.startswith("file:"):
-        Path(db_path).expanduser().resolve().parent.mkdir(parents=True, exist_ok=True)
-
-    conn = sqlite3.connect(db_path, timeout=30)
+def init_db(db_path: str, *, allow_create: bool = True) -> sqlite3.Connection:
+    # Runtime callers MUST use allow_create=False. Creation is only for explicit
+    # operator initialization and isolated offline fixtures.
+    conn = connect_store(db_path, create=allow_create)
     conn.execute("PRAGMA busy_timeout = 30000")
     try:
         conn.execute("BEGIN IMMEDIATE")
@@ -172,6 +174,13 @@ def init_db(db_path: str) -> sqlite3.Connection:
                 f"Database schema version {current_version} is newer than "
                 f"this scanner supports ({SCHEMA_VERSION})."
             )
+
+        if current_version == SCHEMA_VERSION:
+            validate_store(conn)
+            conn.commit()
+            return conn
+        if not allow_create and not version_row:
+            raise RuntimeError("Uninitialized scanner store. Restore a backup or explicitly initialize a new store.")
 
         conn.execute(
             """
@@ -275,6 +284,22 @@ def init_db(db_path: str) -> sqlite3.Connection:
                     message TEXT NOT NULL
                 )
             """)
+        if current_version < 4:
+            had_jobs = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='dashboard_scan_jobs'"
+            ).fetchone()
+            conn.execute("""CREATE TABLE IF NOT EXISTS dashboard_scan_jobs (
+                id TEXT PRIMARY KEY, started REAL NOT NULL, finished REAL,
+                state TEXT NOT NULL, pid INTEGER, birth TEXT,
+                message TEXT NOT NULL, baseline INTEGER NOT NULL
+            )""")
+            # Legacy stores without a ledger cannot prove there were no recent
+            # paid attempts. Do not grant a fresh quota during migration.
+            if current_version and not had_jobs:
+                conn.execute(
+                    "INSERT OR REPLACE INTO schema_meta(key,value) VALUES ('recovery_hold_until',?)",
+                    (str(time.time() + RECOVERY_WINDOW),),
+                )
         conn.execute(
             """
             INSERT INTO schema_meta (key, value)
@@ -283,6 +308,7 @@ def init_db(db_path: str) -> sqlite3.Connection:
             """,
             (str(SCHEMA_VERSION),),
         )
+        validate_store(conn)
         conn.commit()
     except Exception:
         conn.rollback()
@@ -1185,6 +1211,7 @@ def main() -> None:
     acquire_lock(lock_path)
     conn = None
     try:
+        conn = init_db(db_path, allow_create=False)
         # Support both `python src/arb_alert_bot.py` and module invocation.
         import sys
         if str(Path(__file__).resolve().parents[1]) not in sys.path:
@@ -1192,7 +1219,6 @@ def main() -> None:
         from src.kalshi import KalshiClient
         kalshi_client = None if args.skip_kalshi else KalshiClient()
         client = _create_client(api_key)
-        conn = init_db(db_path)
         if args.once:
             run_once(client, conn, webhook_url="" if args.no_alerts else None, kalshi_client=kalshi_client)
         else:

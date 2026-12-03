@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .arb_alert_bot import SPORTS, init_db, runtime_path
+from .store import recovery_hold
 
 COOLDOWN = 15 * 60
 DAILY_LIMIT = 3
@@ -30,14 +31,8 @@ def iso(timestamp):
 
 
 def connection():
-    conn = init_db(runtime_path("ARB_DB_PATH", "arb_scanner.db"))
+    conn = init_db(runtime_path("ARB_DB_PATH", "arb_scanner.db"), allow_create=False)
     conn.row_factory = sqlite3.Row
-    conn.execute("""CREATE TABLE IF NOT EXISTS dashboard_scan_jobs (
-        id TEXT PRIMARY KEY, started REAL NOT NULL, finished REAL,
-        state TEXT NOT NULL, pid INTEGER, birth TEXT,
-        message TEXT NOT NULL, baseline INTEGER NOT NULL
-    )""")
-    conn.commit()
     return conn
 
 
@@ -69,7 +64,9 @@ def status(conn, now=None):
     next_at = max(
         latest["started"] + COOLDOWN if latest else 0,
         recent[DAILY_LIMIT - 1]["started"] + WINDOW if len(recent) >= DAILY_LIMIT else 0,
+        recovery_hold(conn),
     )
+    recovering = recovery_hold(conn) > now
     job = None
     if latest:
         message = latest["message"]
@@ -79,9 +76,13 @@ def status(conn, now=None):
         job = dict(id=latest["id"], state=latest["state"], startedAt=iso(latest["started"]),
                    finishedAt=iso(latest["finished"]), message=message)
     return dict(
-        authorized=True, message="Each scan may consume paid ParlayAPI credits. Discord is disabled.",
+        authorized=True, message=(
+            "Recovery safety hold: dashboard scans are paused for 24 hours after restore "
+            "because attempts after the snapshot may be missing. Discord is disabled."
+            if recovering else "Each scan may consume paid ParlayAPI credits. Discord is disabled."
+        ),
         cooldownSeconds=COOLDOWN, dailyLimit=DAILY_LIMIT,
-        attemptsRemaining=max(0, DAILY_LIMIT - len(recent)),
+        attemptsRemaining=0 if recovering else max(0, DAILY_LIMIT - len(recent)),
         nextAllowedAt=iso(next_at) if next_at > now else None, job=job,
     )
 

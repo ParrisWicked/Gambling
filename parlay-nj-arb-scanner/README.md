@@ -55,6 +55,12 @@ $env:ARB_LOCK_PATH="arb_scanner.lock"
 
 ## Run
 
+For a first installation, explicitly create an empty store with
+`python -m src.store_backup initialize --confirm-empty-history`. For an existing
+installation, use `python -m src.store_backup migrate` instead. Neither command
+requests odds. Never initialize to recover a lost database; use the verified
+restore procedure in [BACKUPS.md](BACKUPS.md).
+
 Run one pre-game scan:
 
 ```bash
@@ -108,6 +114,12 @@ Absolute paths are also accepted. Both the scanner and dashboard must use the
 same `ARB_DB_PATH`. Schema version 2 adds an observations table and version 3 adds
 Kalshi comparison snapshots and scan logs, without deleting older history or
 manual-scan limits. Version 2 remains readable before the next scan migrates it.
+Version 4 includes the dashboard attempt ledger and recovery safeguards in the
+shared schema alongside Kalshi history; missing current-schema history/limit
+tables fail closed. Older supported stores can be upgraded offline with
+`python -m src.store_backup migrate`, without requesting odds.
+Normal startup requires an existing initialized store. See [BACKUPS.md](BACKUPS.md)
+for verified snapshots, offline recovery, and the persisted 24-hour recovery hold.
 
 Saved prices are snapshots, not continuously updated live lines. The dashboard
 computes expiration from the original quote timestamps, and marks started

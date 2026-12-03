@@ -3,3 +3,12 @@
 
 # No need to store the pnpm store twice.
 .local
+
+# Runtime SQLite data and private recovery snapshots never belong in an image.
+**/*.db
+**/*.db-*
+**/*.sqlite3
+**/*.sqlite3-*
+**/*.lock
+**/*.lock.guard
+**/backups/

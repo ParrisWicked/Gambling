@@ -15,6 +15,7 @@ from .arb_alert_bot import (
     _as_utc_datetime, _safe_error, runtime_path,
 )
 from .cross_platform_data import read_cross_platform
+from .store import connect_store
 
 
 def read_dashboard(db_path: str | None = None, now: datetime | None = None) -> dict:
@@ -44,7 +45,7 @@ def read_dashboard(db_path: str | None = None, now: datetime | None = None) -> d
     }
     if not result["hasDatabase"]:
         return result
-    conn = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=5)
+    conn = connect_store(path, readonly=True)
     conn.row_factory = sqlite3.Row
     try:
         conn.execute("PRAGMA query_only = ON")
@@ -52,7 +53,7 @@ def read_dashboard(db_path: str | None = None, now: datetime | None = None) -> d
             "SELECT value FROM schema_meta WHERE key='schema_version'"
         ).fetchone()
         if version is None or not 2 <= int(version[0]) <= SCHEMA_VERSION:
-            raise RuntimeError("Run the updated scanner once to migrate its database.")
+            raise RuntimeError("Run python -m src.store_backup migrate offline to migrate the saved database without spending credits.")
         totals = conn.execute(
             """SELECT COUNT(*) AS runs, COALESCE(SUM(events_found),0) AS events,
                COALESCE(SUM(arbs_detected),0) AS arbs,

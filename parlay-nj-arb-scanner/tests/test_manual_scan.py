@@ -19,6 +19,7 @@ class ManualScanTests(unittest.TestCase):
             "ARB_LOCK_PATH": os.path.join(self.temp.name, "test.lock"),
         })
         self.env.start()
+        m.init_db(os.environ["ARB_DB_PATH"]).close()
         self.conn = m.connection()
         self.launches = []
         self.now = time.time()

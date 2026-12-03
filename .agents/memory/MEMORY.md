@@ -1,3 +1,4 @@
 - [ParlayAPI Python SDK usage](parlay-api-sdk.md) — SDK 0.3.3 `odds()` has no `include_live` argument; pre-game is the endpoint default.
 - [Manual scan access](manual-scan-access.md) — paid scans depend on verified server-side sign-in and explicit permission; never add a temporary public bypass.
 - [Cross-platform hedging intent](cross-platform-intent.md) — “match bet” means hedging across platforms, not bonuses; Kalshi comparisons use its public API.
+- [SQLite recovery safeguards](sqlite-recovery-policy.md) — snapshot ledgers may predate paid attempts; restoration needs a full rolling-day dashboard scan hold.

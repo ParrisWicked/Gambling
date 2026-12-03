@@ -57,6 +57,30 @@ Keep one scanner deployment with a shared persistent local SQLite file. Separate
 machines with independent files do not share quota or locks. Do not deploy this
 as independent replicas or assume temporary disk is durable.
 
+## Backup and recovery
+
+See [BACKUPS.md](BACKUPS.md) for the complete first-install, migration, backup,
+verification, and offline restore commands. Snapshots include **all** SQLite
+tables: observations, alert deduplication, scan/quota history, dashboard attempts,
+and schema/recovery metadata. They are recovery files, not running replicas.
+
+Normal scanner/manual-scan startup opens an **existing initialized store only**.
+A missing store or damaged current-schema attempt ledger is an error, not a
+reason to start with an empty history or a fresh quota. Upgrade an existing
+store without requesting odds using `python -m src.store_backup migrate`.
+An older store with no attempt ledger receives a conservative 24-hour dashboard
+hold, because recent attempts cannot be proven absent.
+
+Restores require all scanner/API processes stopped and explicit acknowledgement
+that history returns to the snapshot date. A healthy existing target is saved
+as a separate verified rescue snapshot before replacement. Queued/running
+attempts become failed/interrupted, never restarted, and still count. Every
+restore pauses dashboard scans for at least 24 hours to cover potentially
+missing attempts made after the backup; restarting the server does not remove
+this hold. Status reports zero attempts remaining and the hold expiry. Restoring
+the same backup again starts a new 24-hour hold, never shortens an existing one,
+and does not spend credits. Shell scans remain outside dashboard limits.
+
 ## Offline verification
 
 ```sh

@@ -9,6 +9,7 @@ from pathlib import Path
 from .arb_alert_bot import MAX_QUOTE_AGE_SECONDS, _as_utc_datetime, _safe_error, runtime_path
 from .hedging import hedge_existing
 from .kalshi import SERIES, SNAPSHOT_SECONDS, MAX_ORDERBOOKS
+from .store import connect_store
 
 
 def quote_status(payload, now):
@@ -65,7 +66,7 @@ def calculate_saved(comparison_id, stake, db_path=None, now=None, sportsbook_odd
     path = Path(db_path or runtime_path("ARB_DB_PATH", "arb_scanner.db"))
     if not path.is_file():
         raise ValueError("No saved comparisons yet. Run a confirmed scan first.")
-    conn = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=5)
+    conn = connect_store(path, readonly=True)
     try:
         conn.execute("PRAGMA query_only=ON")
         row = conn.execute("SELECT payload FROM hedge_comparisons WHERE id=?", (comparison_id,)).fetchone()
