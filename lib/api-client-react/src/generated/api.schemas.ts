@@ -10,6 +10,42 @@ export interface ManualScanInput {
   confirmCredits: true;
 }
 
+export type CreditStatusState = typeof CreditStatusState[keyof typeof CreditStatusState];
+
+
+export const CreditStatusState = {
+  ok: 'ok',
+  low: 'low',
+  reserve: 'reserve',
+  missing: 'missing',
+  stale: 'stale',
+} as const;
+
+/**
+ * Locally saved quota only, never a live balance. Missing, stale, invalid or unaccounted metadata blocks dashboard scans. Scan cost is configurable and estimated, not a billing guarantee.
+ */
+export interface CreditStatus {
+  state: CreditStatusState;
+  /** @nullable */
+  remaining: number | null;
+  /** @nullable */
+  recordedAt: string | null;
+  /** @nullable */
+  ageSeconds: number | null;
+  /** @minimum 0 */
+  warningThreshold: number;
+  /** @minimum 0 */
+  reserveThreshold: number;
+  /** @minimum 1 */
+  estimatedScanCredits: number;
+  /** @nullable */
+  estimatedRemainingAfterScan: number | null;
+  /** @minimum 1 */
+  maxAgeSeconds: number;
+  blocked: boolean;
+  message: string;
+}
+
 export type ManualScanJobState = typeof ManualScanJobState[keyof typeof ManualScanJobState];
 
 
@@ -30,6 +66,7 @@ export interface ManualScanJob {
 }
 
 export interface ManualScanStatus {
+  credits: CreditStatus | null;
   authorized: boolean;
   message: string;
   cooldownSeconds: number;
@@ -232,6 +269,7 @@ export interface ScannerSettings {
 }
 
 export interface ScannerDashboard {
+  credits: CreditStatus;
   kalshi: KalshiStatus;
   comparisons: HedgeComparison[];
   generatedAt: string;

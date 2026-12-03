@@ -3,3 +3,4 @@
 - [Cross-platform hedging intent](cross-platform-intent.md) — “match bet” means hedging across platforms, not bonuses; Kalshi comparisons use its public API.
 - [SQLite recovery safeguards](sqlite-recovery-policy.md) — snapshot ledgers may predate paid attempts; restoration needs a full rolling-day dashboard scan hold.
 - [Historical comparison integrity](historical-comparison-integrity.md) — never mix newer book quotes into older cash/exchange comparisons; missing alternatives stay unavailable.
+- [Credit reserve trust](credit-reserve-trust.md) — partial results from a failed scan cannot prove its final balance; newer quota must postdate the failure.

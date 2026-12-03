@@ -6,6 +6,7 @@ import tempfile
 import time
 import unittest
 import uuid
+from datetime import datetime, timezone
 from unittest.mock import patch
 
 from src import manual_scan as m
@@ -23,6 +24,14 @@ class ManualScanTests(unittest.TestCase):
         self.conn = m.connection()
         self.launches = []
         self.now = time.time()
+        self.save_quota(self.now - 1)
+
+    def save_quota(self, now):
+        self.conn.execute(
+            "INSERT INTO scan_runs(ran_at,sport,credits_remaining) VALUES (?, 'basketball_nba', 500)",
+            (datetime.fromtimestamp(now, timezone.utc).isoformat(),),
+        )
+        self.conn.commit()
 
     def tearDown(self):
         self.conn.close()
@@ -40,6 +49,7 @@ class ManualScanTests(unittest.TestCase):
     def finish(self):
         self.conn.execute("UPDATE dashboard_scan_jobs SET state='succeeded',finished=?", (self.now,))
         self.conn.commit()
+        self.save_quota(self.now + 0.001)
 
     def test_duplicate_id_never_launches_twice_even_after_completion(self):
         key = str(uuid.uuid4())
@@ -56,13 +66,18 @@ class ManualScanTests(unittest.TestCase):
 
     def test_limits_survive_restart_and_include_failed_attempts(self):
         for i in range(3):
+            self.save_quota(self.now + i * m.COOLDOWN - 0.001)
             self.assertEqual(self.reserve(now=self.now + i * m.COOLDOWN)[0], 202)
-            self.conn.execute("UPDATE dashboard_scan_jobs SET state='failed'")
+            self.conn.execute(
+                "UPDATE dashboard_scan_jobs SET state='failed',finished=? WHERE state='queued'",
+                (self.now + i * m.COOLDOWN + 0.1,),
+            )
             self.conn.commit()
         self.conn.close()
         self.conn = m.connection()
         self.assertEqual(self.reserve(now=self.now + 3 * m.COOLDOWN)[0], 429)
         self.assertEqual(m.status(self.conn, self.now + 3 * m.COOLDOWN)["attemptsRemaining"], 0)
+        self.save_quota(self.now + m.WINDOW)
         self.assertEqual(self.reserve(now=self.now + m.WINDOW + 1)[0], 202)
 
     def test_cooldown_cannot_be_bypassed_by_new_request_id(self):

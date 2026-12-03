@@ -5,9 +5,11 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { CreditStatus } from './creditStatus';
 import type { ManualScanJob } from './manualScanJob';
 
 export interface ManualScanStatus {
+  credits: CreditStatus | null;
   authorized: boolean;
   message: string;
   cooldownSeconds: number;

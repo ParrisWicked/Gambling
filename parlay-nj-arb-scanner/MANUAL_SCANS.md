@@ -6,6 +6,46 @@ unverified emails, anonymous sessions, and other signed-in users fail closed.
 Do not grant access from request headers, body fields, browser flags, user
 metadata, first-user registration, or the presence of `PARLAY_API_KEY`.
 
+## Saved credit warning and reserve
+
+The dashboard uses only quota metadata already saved in SQLite. Opening the
+dashboard, checking status, and rejected submissions never request a provider
+balance or spend credits. The same policy is returned in dashboard data and
+manual-scan status, and is rechecked inside the reservation transaction.
+
+Configure these non-secret environment variables on the API/scanner service:
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `ARB_CREDIT_WARNING_THRESHOLD` | `100` | Warn if the saved balance or estimated post-scan balance is at or below this value. |
+| `ARB_CREDIT_RESERVE` | `20` | Reject a scan if estimated credits remaining would fall below this value. |
+| `ARB_SCAN_ESTIMATED_CREDITS` | `8` | Operator-set estimate for the entire four-sport scan, **not a provider-verified price**. |
+| `ARB_CREDIT_MAX_AGE_SECONDS` | `86400` | Saved quota must be younger than this many seconds. |
+
+Values must be whole numbers up to 2147483647. Cost and maximum age must be
+positive; warning and reserve may be zero, and warning must be at least reserve.
+Invalid configuration fails closed. Change these values in the service
+environment and restart the API. They cannot be overridden by a browser request.
+
+An estimated post-scan balance exactly equal to the reserve is allowed.
+Missing/invalid balances, unknown/future timestamps, expired
+metadata, or dashboard attempts newer than the balance pause dashboard scans.
+Failed/interrupted attempts require quota newer than their finish, even if some
+sports saved results before the failure: later unsaved requests may have spent
+more credits. A failed attempt without a recorded finish also fails closed.
+The latest scan row is authoritative: an older high balance is never substituted
+when a newer response omits quota. These rejections do not create an attempt or
+start a cooldown. Already accepted request IDs remain idempotent.
+
+If paused, an operator must independently verify provider balance/configuration
+and explicitly authorize a command-line scan to save new quota, or wait for a
+separately authorized scan to do so. **That scan is paid, not a free balance
+check.** The dashboard never runs it automatically. No local policy can guarantee
+actual billing or account for spending by another application using the same key;
+the configurable cost is only an estimate. The guard applies to dashboard starts,
+not direct command-line scans. Existing confirmation, owner access, locks,
+cooldown, rolling attempt limits and `--once --no-alerts` remain required.
+
 ## Owner access
 
 Set the non-secret `SCANNER_OWNER_EMAIL` environment variable to the owner's

@@ -18,6 +18,7 @@ from pathlib import Path
 
 from .arb_alert_bot import SPORTS, init_db, runtime_path
 from .store import recovery_hold
+from .credit_policy import credit_status
 
 COOLDOWN = 15 * 60
 DAILY_LIMIT = 3
@@ -84,6 +85,7 @@ def status(conn, now=None):
         cooldownSeconds=COOLDOWN, dailyLimit=DAILY_LIMIT,
         attemptsRemaining=0 if recovering else max(0, DAILY_LIMIT - len(recent)),
         nextAllowedAt=iso(next_at) if next_at > now else None, job=job,
+        credits=credit_status(conn, datetime.fromtimestamp(now, timezone.utc)),
     )
 
 
@@ -119,6 +121,8 @@ def reserve(conn, request_id, launch, now=None, configured=None):
             current = status(conn, now)
             if current["nextAllowedAt"]:
                 result = (429, {"error": f"Scan limit reached. Next attempt: {current['nextAllowedAt']}."})
+            elif current["credits"]["blocked"]:
+                result = (409, {"error": current["credits"]["message"]})
             elif not (configured if configured is not None else os.environ.get("PARLAY_API_KEY", "").strip()):
                 result = (503, {"error": "ParlayAPI is not configured. No scan was started."})
             else:

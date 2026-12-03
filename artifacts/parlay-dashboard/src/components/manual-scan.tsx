@@ -3,11 +3,37 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   useGetManualScan, useStartManualScan,
   getGetManualScanQueryKey, getGetScannerDashboardQueryKey,
+  type CreditStatus,
 } from "@workspace/api-client-react";
 import {
   AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle,
   AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction,
 } from "@/components/ui/alert-dialog";
+
+function CreditNotice({ credits }: { credits: CreditStatus }) {
+  return (
+    <div className={`mt-3 rounded-md border p-3 text-sm ${credits.state === "ok" ? "text-muted-foreground" : "border-amber-500/50 text-amber-700 dark:text-amber-400"}`}
+      data-testid="credit-notice" role={credits.state === "ok" ? "status" : "alert"}>
+      <p className="font-semibold">{credits.message}</p>
+      <p className="mt-1">
+        Saved balance: {credits.remaining === null ? "unknown" : `${credits.remaining} credits`}
+        {" · "}Recorded: {credits.recordedAt ? new Date(credits.recordedAt).toLocaleString() : "unknown"}.
+        {" "}Not a live balance.
+      </p>
+      <p className="mt-1">
+        Estimated scan cost: {credits.estimatedScanCredits} credits
+        {" · "}Reserve: {credits.reserveThreshold}
+        {" · "}Low-credit warning: {credits.warningThreshold}.
+        {credits.estimatedRemainingAfterScan !== null && ` Estimated balance after scan: ${credits.estimatedRemainingAfterScan}.`}
+        {" "}Actual billing and spending elsewhere may differ; this is not a guaranteed spending cap.
+      </p>
+      {(credits.state === "missing" || credits.state === "stale") && <p className="mt-1">
+        Ask the operator to verify the balance and update saved quota through a separately authorized scan.
+        This page never requests a balance refresh. Saved data must be less than {credits.maxAgeSeconds / 3600} hours old.
+      </p>}
+    </div>
+  );
+}
 
 export function ManualScan() {
   const client = useQueryClient();
@@ -27,6 +53,11 @@ export function ManualScan() {
   const data = status.data;
   const job = data?.job;
   const active = job?.state === "queued" || job?.state === "running";
+
+  useEffect(() => {
+    setConfirmed(false);
+  }, [data?.credits?.state, data?.credits?.remaining, data?.credits?.reserveThreshold,
+    data?.credits?.estimatedScanCredits, data?.credits?.warningThreshold]);
 
   useEffect(() => {
     if (previouslyAuthorized.current && data?.authorized === false) {
@@ -50,7 +81,7 @@ export function ManualScan() {
   }, [job, client]);
 
   async function submit() {
-    if (sending.current || !confirmed) return;
+    if (sending.current || !confirmed || disabled) return;
     sending.current = true;
     setError("");
     setOpen(false);
@@ -75,7 +106,7 @@ export function ManualScan() {
   }
 
   const disabled = !data?.authorized || status.isError || !!active || start.isPending ||
-    !!data?.nextAllowedAt || data?.attemptsRemaining === 0;
+    !!data?.nextAllowedAt || data?.attemptsRemaining === 0 || !data?.credits || data.credits.blocked;
   return (
     <section className="mb-6 rounded-lg border bg-card p-4" aria-labelledby="manual-scan-title">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -91,6 +122,7 @@ export function ManualScan() {
           {active ? "Scan in progress…" : start.isPending ? "Submitting…" : "Run one scan"}
         </button>
       </div>
+      {data?.credits && <CreditNotice credits={data.credits} />}
       <div className="mt-3 space-y-1 text-xs text-muted-foreground" aria-live="polite" role="status">
         <p>{status.isError ? "Scan status is temporarily unavailable. No new scan was requested; an existing scan may still finish." : data?.message ?? "Checking scan access…"}</p>
         {status.isError && <button className="font-semibold underline" onClick={() => void status.refetch()}>Check scan status again</button>}
@@ -115,6 +147,7 @@ export function ManualScan() {
               to save observation-only hedge comparisons; no Kalshi orders are placed.
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {data?.credits && <CreditNotice credits={data.credits} />}
           <label className="flex items-start gap-2 text-sm">
             <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
             I understand this one scan may spend paid API credits.

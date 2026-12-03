@@ -16,6 +16,7 @@ from .arb_alert_bot import (
 )
 from .cross_platform_data import read_cross_platform
 from .store import connect_store
+from .credit_policy import credit_status
 
 
 def read_dashboard(db_path: str | None = None, now: datetime | None = None) -> dict:
@@ -24,6 +25,7 @@ def read_dashboard(db_path: str | None = None, now: datetime | None = None) -> d
     result = {
         "generatedAt": now.isoformat(),
         "hasDatabase": path.is_file(),
+        "credits": credit_status(now=now),
         "scans": [],
         "opportunities": [],
         "summary": {
@@ -54,6 +56,7 @@ def read_dashboard(db_path: str | None = None, now: datetime | None = None) -> d
         ).fetchone()
         if version is None or not 2 <= int(version[0]) <= SCHEMA_VERSION:
             raise RuntimeError("Run python -m src.store_backup migrate offline to migrate the saved database without spending credits.")
+        result["credits"] = credit_status(conn, now)
         totals = conn.execute(
             """SELECT COUNT(*) AS runs, COALESCE(SUM(events_found),0) AS events,
                COALESCE(SUM(arbs_detected),0) AS arbs,

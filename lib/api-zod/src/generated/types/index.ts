@@ -10,6 +10,8 @@ export * from './comparisonSheet';
 export * from './comparisonSheetRow';
 export * from './comparisonSheetRowFreshness';
 export * from './comparisonSheetRowKind';
+export * from './creditStatus';
+export * from './creditStatusState';
 export * from './exportComparisonCsvParams';
 export * from './exportComparisonXlsxParams';
 export * from './getComparisonSheetParams';

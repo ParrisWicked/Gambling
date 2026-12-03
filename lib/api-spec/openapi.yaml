@@ -155,7 +155,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ScannerError" }
         "409":
-          description: Another scan is active
+          description: Another scan is active, the saved credit balance is unavailable or stale, or the estimated scan would breach the reserve
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ScannerError" }
@@ -220,8 +220,12 @@ components:
         confirmCredits: { type: boolean, enum: [true] }
     ManualScanStatus:
       type: object
-      required: [authorized, message, cooldownSeconds, dailyLimit, attemptsRemaining, nextAllowedAt, job]
+      required: [authorized, message, cooldownSeconds, dailyLimit, attemptsRemaining, nextAllowedAt, job, credits]
       properties:
+        credits:
+          oneOf:
+            - { $ref: "#/components/schemas/CreditStatus" }
+            - { type: "null" }
         authorized: { type: boolean }
         message: { type: string }
         cooldownSeconds: { type: integer }
@@ -232,6 +236,22 @@ components:
           oneOf:
             - { $ref: "#/components/schemas/ManualScanJob" }
             - { type: "null" }
+    CreditStatus:
+      type: object
+      description: Locally saved quota only, never a live balance. Missing, stale, invalid or unaccounted metadata blocks dashboard scans. Scan cost is configurable and estimated, not a billing guarantee.
+      required: [state, remaining, recordedAt, ageSeconds, warningThreshold, reserveThreshold, estimatedScanCredits, estimatedRemainingAfterScan, maxAgeSeconds, blocked, message]
+      properties:
+        state: { type: string, enum: [ok, low, reserve, missing, stale] }
+        remaining: { type: ["integer", "null"] }
+        recordedAt: { type: ["string", "null"] }
+        ageSeconds: { type: ["integer", "null"] }
+        warningThreshold: { type: integer, minimum: 0 }
+        reserveThreshold: { type: integer, minimum: 0 }
+        estimatedScanCredits: { type: integer, minimum: 1 }
+        estimatedRemainingAfterScan: { type: ["integer", "null"] }
+        maxAgeSeconds: { type: integer, minimum: 1 }
+        blocked: { type: boolean }
+        message: { type: string }
     ManualScanJob:
       type: object
       required: [id, state, startedAt, finishedAt, message]
@@ -248,8 +268,9 @@ components:
         error: { type: string }
     ScannerDashboard:
       type: object
-      required: [generatedAt, hasDatabase, scans, opportunities, summary, settings, kalshi, comparisons]
+      required: [generatedAt, hasDatabase, scans, opportunities, summary, settings, kalshi, comparisons, credits]
       properties:
+        credits: { $ref: "#/components/schemas/CreditStatus" }
         kalshi: { $ref: "#/components/schemas/KalshiStatus" }
         comparisons:
           type: array

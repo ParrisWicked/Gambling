@@ -117,7 +117,28 @@ export const CalculateScannerHedgeResponse = zod.object({
 /**
  * @summary Read manual scan access, limits and latest progress without scanning
  */
+export const getManualScanResponseCreditsOneWarningThresholdMin = 0;
+
+export const getManualScanResponseCreditsOneReserveThresholdMin = 0;
+
+
+
+
+
 export const GetManualScanResponse = zod.object({
+  "credits": zod.union([zod.object({
+  "state": zod.enum(['ok', 'low', 'reserve', 'missing', 'stale']),
+  "remaining": zod.int().nullable(),
+  "recordedAt": zod.string().nullable(),
+  "ageSeconds": zod.int().nullable(),
+  "warningThreshold": zod.int().min(getManualScanResponseCreditsOneWarningThresholdMin),
+  "reserveThreshold": zod.int().min(getManualScanResponseCreditsOneReserveThresholdMin),
+  "estimatedScanCredits": zod.int().min(1),
+  "estimatedRemainingAfterScan": zod.int().nullable(),
+  "maxAgeSeconds": zod.int().min(1),
+  "blocked": zod.boolean(),
+  "message": zod.string()
+}).describe('Locally saved quota only, never a live balance. Missing, stale, invalid or unaccounted metadata blocks dashboard scans. Scan cost is configurable and estimated, not a billing guarantee.'),zod.null()]),
   "authorized": zod.boolean(),
   "message": zod.string(),
   "cooldownSeconds": zod.int(),
@@ -147,7 +168,28 @@ export const StartManualScanBody = zod.object({
   "confirmCredits": zod.literal(true)
 })
 
+export const startManualScanResponseCreditsOneWarningThresholdMin = 0;
+
+export const startManualScanResponseCreditsOneReserveThresholdMin = 0;
+
+
+
+
+
 export const StartManualScanResponse = zod.object({
+  "credits": zod.union([zod.object({
+  "state": zod.enum(['ok', 'low', 'reserve', 'missing', 'stale']),
+  "remaining": zod.int().nullable(),
+  "recordedAt": zod.string().nullable(),
+  "ageSeconds": zod.int().nullable(),
+  "warningThreshold": zod.int().min(startManualScanResponseCreditsOneWarningThresholdMin),
+  "reserveThreshold": zod.int().min(startManualScanResponseCreditsOneReserveThresholdMin),
+  "estimatedScanCredits": zod.int().min(1),
+  "estimatedRemainingAfterScan": zod.int().nullable(),
+  "maxAgeSeconds": zod.int().min(1),
+  "blocked": zod.boolean(),
+  "message": zod.string()
+}).describe('Locally saved quota only, never a live balance. Missing, stale, invalid or unaccounted metadata blocks dashboard scans. Scan cost is configurable and estimated, not a billing guarantee.'),zod.null()]),
   "authorized": zod.boolean(),
   "message": zod.string(),
   "cooldownSeconds": zod.int(),
@@ -167,7 +209,28 @@ export const StartManualScanResponse = zod.object({
 /**
  * @summary Read saved scanner data without making paid API requests
  */
+export const getScannerDashboardResponseCreditsWarningThresholdMin = 0;
+
+export const getScannerDashboardResponseCreditsReserveThresholdMin = 0;
+
+
+
+
+
 export const GetScannerDashboardResponse = zod.object({
+  "credits": zod.object({
+  "state": zod.enum(['ok', 'low', 'reserve', 'missing', 'stale']),
+  "remaining": zod.int().nullable(),
+  "recordedAt": zod.string().nullable(),
+  "ageSeconds": zod.int().nullable(),
+  "warningThreshold": zod.int().min(getScannerDashboardResponseCreditsWarningThresholdMin),
+  "reserveThreshold": zod.int().min(getScannerDashboardResponseCreditsReserveThresholdMin),
+  "estimatedScanCredits": zod.int().min(1),
+  "estimatedRemainingAfterScan": zod.int().nullable(),
+  "maxAgeSeconds": zod.int().min(1),
+  "blocked": zod.boolean(),
+  "message": zod.string()
+}).describe('Locally saved quota only, never a live balance. Missing, stale, invalid or unaccounted metadata blocks dashboard scans. Scan cost is configurable and estimated, not a billing guarantee.'),
   "kalshi": zod.object({
   "supportedSports": zod.array(zod.string()),
   "snapshotSeconds": zod.int(),

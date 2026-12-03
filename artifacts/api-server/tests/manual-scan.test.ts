@@ -13,17 +13,22 @@ const id = "fd84778c-7da8-4e69-bd21-76bf20bb107d";
 const response = {
   authorized: true, message: "Ready", cooldownSeconds: 900, dailyLimit: 3,
   attemptsRemaining: 2, nextAllowedAt: null,
+  credits: {
+    state: "ok", remaining: 500, recordedAt: new Date().toISOString(), ageSeconds: 0,
+    warningThreshold: 100, reserveThreshold: 20, estimatedScanCredits: 8,
+    estimatedRemainingAfterScan: 492, maxAgeSeconds: 86400, blocked: false, message: "Saved balance",
+  },
   job: { id, state: "queued", startedAt: new Date().toISOString(), finishedAt: null, message: "Queued" },
 };
 
-async function fixture(principal?: ScannerPrincipal) {
+async function fixture(principal?: ScannerPrincipal, result: { code: number; data: unknown } = { code: 202, data: response }) {
   let calls = 0;
   const app = express();
   app.use(express.json());
   if (principal) app.use((_req, res, next) => { res.locals.scannerPrincipal = principal; next(); });
   app.use("/api", createManualScanRouter(async () => {
     calls++;
-    return { code: 202, data: response };
+    return result;
   }));
   const server = app.listen(0, "127.0.0.1");
   await new Promise<void>((done) => server.on("listening", done));
@@ -44,7 +49,9 @@ async function fixture(principal?: ScannerPrincipal) {
 test("anonymous GET is locked and POST is 401 without invoking Python", async () => {
   const f = await fixture();
   try {
-    assert.equal((await (await f.get()).json()).authorized, false);
+    const locked = await (await f.get()).json();
+    assert.equal(locked.authorized, false);
+    assert.equal(locked.credits, null);
     assert.equal((await f.post()).status, 401);
     assert.equal(f.calls(), 0);
   } finally { await f.close(); }
@@ -84,7 +91,39 @@ test("an authorized confirmed request is accepted with real controller contract"
   try {
     const result = await f.post();
     assert.equal(result.status, 202);
-    assert.equal((await result.json()).job.id, id);
+    const body = await result.json();
+    assert.equal(body.job.id, id);
+    assert.deepEqual(body.credits, response.credits);
+    assert.equal(f.calls(), 1);
+  } finally { await f.close(); }
+});
+
+test("all saved credit warning states survive the status response contract", async () => {
+  for (const state of ["ok", "low", "reserve", "missing", "stale"]) {
+    const credits = {
+      ...response.credits, state,
+      blocked: ["reserve", "missing", "stale"].includes(state),
+      ...(state === "missing" ? { remaining: null, recordedAt: null, ageSeconds: null, estimatedRemainingAfterScan: null } : {}),
+    };
+    const f = await fixture({ subject: "operator", mayScan: true }, {
+      code: 200, data: { ...response, job: null, credits },
+    });
+    try {
+      const status = await f.get();
+      assert.equal(status.status, 200);
+      assert.equal(status.headers.get("cache-control"), "no-store");
+      assert.deepEqual((await status.json()).credits, credits);
+    } finally { await f.close(); }
+  }
+});
+
+test("reserve rejection reaches the confirmed caller without becoming an accepted job", async () => {
+  const message = "Credit reserve protected. No scan was started.";
+  const f = await fixture({ subject: "operator", mayScan: true }, { code: 409, data: { error: message } });
+  try {
+    const rejected = await f.post();
+    assert.equal(rejected.status, 409);
+    assert.deepEqual(await rejected.json(), { error: message });
     assert.equal(f.calls(), 1);
   } finally { await f.close(); }
 });

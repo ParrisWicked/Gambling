@@ -20,6 +20,8 @@ class TestDashboard(unittest.TestCase):
             self.assertFalse(result["hasDatabase"])
             self.assertEqual(result["summary"]["totalScans"], 0)
             self.assertEqual(result["opportunities"], [])
+            self.assertEqual(result["credits"]["state"], "missing")
+            self.assertTrue(result["credits"]["blocked"])
             self.assertFalse(os.path.exists(path))
 
     def test_scan_saved_without_alert_and_snapshot_expires(self):
