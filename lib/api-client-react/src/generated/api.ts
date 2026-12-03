@@ -29,13 +29,13 @@ import type {
   ComparisonSheet,
   ExportComparisonCsvParams,
   ExportComparisonXlsxParams,
-  ExportPositionsTaxXlsxParams,
+  ExportLedgerParams,
   GetComparisonSheetParams,
   HealthStatus,
   HedgeCalculation,
   HedgeCalculationInput,
-  LedgerOperationInput,
-  LedgerOperationResult,
+  LedgerCommand,
+  LedgerResult,
   LedgerSnapshot,
   ManualScanInput,
   ManualScanStatus,
@@ -71,6 +71,303 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getGetLedgerUrl = () => {
+
+
+
+
+  return `/api/scanner/ledger`
+}
+
+/**
+ * @summary Read owner-entered actual positions and immutable journal
+ */
+export const getLedger = async ( options?: Parameters<typeof customFetch>[1]): Promise<LedgerSnapshot> => {
+
+  return customFetch<LedgerSnapshot>(getGetLedgerUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetLedgerQueryKey = () => {
+    return [
+    `/api/scanner/ledger`
+    ] as const;
+    }
+
+
+export const getGetLedgerQueryOptions = <TData = Awaited<ReturnType<typeof getLedger>>, TError = ErrorType<void>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLedger>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetLedgerQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getLedger>>> = ({ signal }) => getLedger({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getLedger>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetLedgerQueryResult = NonNullable<Awaited<ReturnType<typeof getLedger>>>
+export type GetLedgerQueryError = ErrorType<void>
+
+
+export function useGetLedger<TData = Awaited<ReturnType<typeof getLedger>>, TError = ErrorType<void>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLedger>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getLedger>>,
+          TError,
+          Awaited<ReturnType<typeof getLedger>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetLedger<TData = Awaited<ReturnType<typeof getLedger>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLedger>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getLedger>>,
+          TError,
+          Awaited<ReturnType<typeof getLedger>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetLedger<TData = Awaited<ReturnType<typeof getLedger>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLedger>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Read owner-entered actual positions and immutable journal
+ */
+
+export function useGetLedger<TData = Awaited<ReturnType<typeof getLedger>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLedger>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetLedgerQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCommandLedgerUrl = () => {
+
+
+
+
+  return `/api/scanner/ledger`
+}
+
+/**
+ * @summary Apply an idempotent owner ledger command, validated deterministically in Python
+ */
+export const commandLedger = async (ledgerCommand: LedgerCommand, options?: Parameters<typeof customFetch>[1]): Promise<LedgerResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<LedgerResult>(getCommandLedgerUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(ledgerCommand)
+  }
+);}
+
+
+
+
+
+export const getCommandLedgerMutationKey = () => ['commandLedger'] as const;
+
+export const getCommandLedgerMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof commandLedger>>, TError,CommandLedgerMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof commandLedger>>, TError,CommandLedgerMutationVariables, TContext> => {
+
+const mutationKey = getCommandLedgerMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof commandLedger>>, CommandLedgerMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  commandLedger(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CommandLedgerMutationResult = NonNullable<Awaited<ReturnType<typeof commandLedger>>>
+    export type CommandLedgerMutationBody = BodyType<LedgerCommand>
+    export type CommandLedgerMutationError = ErrorType<void>
+    export type CommandLedgerMutationVariables = {data: BodyType<LedgerCommand>}
+
+    /**
+ * @summary Apply an idempotent owner ledger command, validated deterministically in Python
+ */
+export const useCommandLedger = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof commandLedger>>, TError,CommandLedgerMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof commandLedger>>,
+        TError,
+        CommandLedgerMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCommandLedgerMutationOptions(options), queryClient);
+    }
+
+export const getExportLedgerUrl = (params: ExportLedgerParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/export/ledger?${stringifiedParams}` : `/api/export/ledger`
+}
+
+/**
+ * @summary Tax preparation only, with explicit year and timezone; never a filed return
+ */
+export const exportLedger = async (params: ExportLedgerParams, options?: Parameters<typeof customFetch>[1]): Promise<Blob> => {
+
+  return customFetch<Blob>(getExportLedgerUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getExportLedgerQueryKey = (params?: ExportLedgerParams,) => {
+    return [
+    `/api/export/ledger`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getExportLedgerQueryOptions = <TData = Awaited<ReturnType<typeof exportLedger>>, TError = ErrorType<void>>(params: ExportLedgerParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportLedger>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getExportLedgerQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof exportLedger>>> = ({ signal }) => exportLedger(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof exportLedger>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ExportLedgerQueryResult = NonNullable<Awaited<ReturnType<typeof exportLedger>>>
+export type ExportLedgerQueryError = ErrorType<void>
+
+
+export function useExportLedger<TData = Awaited<ReturnType<typeof exportLedger>>, TError = ErrorType<void>>(
+ params: ExportLedgerParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportLedger>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof exportLedger>>,
+          TError,
+          Awaited<ReturnType<typeof exportLedger>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useExportLedger<TData = Awaited<ReturnType<typeof exportLedger>>, TError = ErrorType<void>>(
+ params: ExportLedgerParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportLedger>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof exportLedger>>,
+          TError,
+          Awaited<ReturnType<typeof exportLedger>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useExportLedger<TData = Awaited<ReturnType<typeof exportLedger>>, TError = ErrorType<void>>(
+ params: ExportLedgerParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportLedger>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Tax preparation only, with explicit year and timezone; never a filed return
+ */
+
+export function useExportLedger<TData = Awaited<ReturnType<typeof exportLedger>>, TError = ErrorType<void>>(
+ params: ExportLedgerParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportLedger>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getExportLedgerQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getGetBackupHealthUrl = () => {
 
@@ -672,303 +969,6 @@ export const useCalculateScannerHedge = <TError = ErrorType<ScannerError | void>
         TContext
       > => {
       return useMutation(getCalculateScannerHedgeMutationOptions(options), queryClient);
-    }
-
-export const getGetPositionsLedgerUrl = () => {
-
-
-
-
-  return `/api/scanner/ledger`
-}
-
-/**
- * @summary Read owner-only manual accounts, positions and append-only ledger
- */
-export const getPositionsLedger = async ( options?: Parameters<typeof customFetch>[1]): Promise<LedgerSnapshot> => {
-
-  return customFetch<LedgerSnapshot>(getGetPositionsLedgerUrl(),
-  {
-    ...options,
-    method: 'GET'
-
-
-  }
-);}
-
-
-
-
-
-export const getGetPositionsLedgerQueryKey = () => {
-    return [
-    `/api/scanner/ledger`
-    ] as const;
-    }
-
-
-export const getGetPositionsLedgerQueryOptions = <TData = Awaited<ReturnType<typeof getPositionsLedger>>, TError = ErrorType<void>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPositionsLedger>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
-) => {
-
-const {query: queryOptions, request: requestOptions} = options ?? {};
-
-  const queryKey =  queryOptions?.queryKey ?? getGetPositionsLedgerQueryKey();
-
-
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPositionsLedger>>> = ({ signal }) => getPositionsLedger({ signal, ...requestOptions });
-
-
-
-
-
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPositionsLedger>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type GetPositionsLedgerQueryResult = NonNullable<Awaited<ReturnType<typeof getPositionsLedger>>>
-export type GetPositionsLedgerQueryError = ErrorType<void>
-
-
-export function useGetPositionsLedger<TData = Awaited<ReturnType<typeof getPositionsLedger>>, TError = ErrorType<void>>(
-  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPositionsLedger>>, TError, TData>> & Pick<
-        DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof getPositionsLedger>>,
-          TError,
-          Awaited<ReturnType<typeof getPositionsLedger>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof customFetch>}
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useGetPositionsLedger<TData = Awaited<ReturnType<typeof getPositionsLedger>>, TError = ErrorType<void>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPositionsLedger>>, TError, TData>> & Pick<
-        UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof getPositionsLedger>>,
-          TError,
-          Awaited<ReturnType<typeof getPositionsLedger>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof customFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useGetPositionsLedger<TData = Awaited<ReturnType<typeof getPositionsLedger>>, TError = ErrorType<void>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPositionsLedger>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * @summary Read owner-only manual accounts, positions and append-only ledger
- */
-
-export function useGetPositionsLedger<TData = Awaited<ReturnType<typeof getPositionsLedger>>, TError = ErrorType<void>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPositionsLedger>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
- , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-
-  const queryOptions = getGetPositionsLedgerQueryOptions(options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-
-  return withQueryKey(query, queryOptions.queryKey);
-}
-
-
-
-
-
-
-
-export const getExportPositionsTaxXlsxUrl = (params: ExportPositionsTaxXlsxParams,) => {
-  const normalizedParams = new URLSearchParams();
-
-  Object.entries(params || {}).forEach(([key, value]) => {
-
-    if (value !== undefined) {
-      normalizedParams.append(key, value === null ? 'null' : String(value))
-    }
-  });
-
-  const stringifiedParams = normalizedParams.toString();
-
-  return stringifiedParams.length > 0 ? `/api/export/positions-tax.xlsx?${stringifiedParams}` : `/api/export/positions-tax.xlsx`
-}
-
-/**
- * @summary Download a tax-preparation workbook from manual ledger entries
- */
-export const exportPositionsTaxXlsx = async (params: ExportPositionsTaxXlsxParams, options?: Parameters<typeof customFetch>[1]): Promise<Blob> => {
-
-  return customFetch<Blob>(getExportPositionsTaxXlsxUrl(params),
-  {
-    ...options,
-    method: 'GET'
-
-
-  }
-);}
-
-
-
-
-
-export const getExportPositionsTaxXlsxQueryKey = (params?: ExportPositionsTaxXlsxParams,) => {
-    return [
-    `/api/export/positions-tax.xlsx`, ...(params ? [params] : [])
-    ] as const;
-    }
-
-
-export const getExportPositionsTaxXlsxQueryOptions = <TData = Awaited<ReturnType<typeof exportPositionsTaxXlsx>>, TError = ErrorType<void>>(params: ExportPositionsTaxXlsxParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportPositionsTaxXlsx>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
-) => {
-
-const {query: queryOptions, request: requestOptions} = options ?? {};
-
-  const queryKey =  queryOptions?.queryKey ?? getExportPositionsTaxXlsxQueryKey(params);
-
-
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof exportPositionsTaxXlsx>>> = ({ signal }) => exportPositionsTaxXlsx(params, { signal, ...requestOptions });
-
-
-
-
-
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof exportPositionsTaxXlsx>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type ExportPositionsTaxXlsxQueryResult = NonNullable<Awaited<ReturnType<typeof exportPositionsTaxXlsx>>>
-export type ExportPositionsTaxXlsxQueryError = ErrorType<void>
-
-
-export function useExportPositionsTaxXlsx<TData = Awaited<ReturnType<typeof exportPositionsTaxXlsx>>, TError = ErrorType<void>>(
- params: ExportPositionsTaxXlsxParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportPositionsTaxXlsx>>, TError, TData>> & Pick<
-        DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof exportPositionsTaxXlsx>>,
-          TError,
-          Awaited<ReturnType<typeof exportPositionsTaxXlsx>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof customFetch>}
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useExportPositionsTaxXlsx<TData = Awaited<ReturnType<typeof exportPositionsTaxXlsx>>, TError = ErrorType<void>>(
- params: ExportPositionsTaxXlsxParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportPositionsTaxXlsx>>, TError, TData>> & Pick<
-        UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof exportPositionsTaxXlsx>>,
-          TError,
-          Awaited<ReturnType<typeof exportPositionsTaxXlsx>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof customFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useExportPositionsTaxXlsx<TData = Awaited<ReturnType<typeof exportPositionsTaxXlsx>>, TError = ErrorType<void>>(
- params: ExportPositionsTaxXlsxParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportPositionsTaxXlsx>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * @summary Download a tax-preparation workbook from manual ledger entries
- */
-
-export function useExportPositionsTaxXlsx<TData = Awaited<ReturnType<typeof exportPositionsTaxXlsx>>, TError = ErrorType<void>>(
- params: ExportPositionsTaxXlsxParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportPositionsTaxXlsx>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
- , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-
-  const queryOptions = getExportPositionsTaxXlsxQueryOptions(params,options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-
-  return withQueryKey(query, queryOptions.queryKey);
-}
-
-
-
-
-
-
-
-export const getUpdatePositionsLedgerUrl = () => {
-
-
-
-
-  return `/api/export/positions-tax.xlsx`
-}
-
-/**
- * @summary Perform a validated manual ledger action without connecting to a financial account
- */
-export const updatePositionsLedger = async (ledgerOperationInput: LedgerOperationInput, options?: Parameters<typeof customFetch>[1]): Promise<LedgerOperationResult> => {
-
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return customFetch<LedgerOperationResult>(getUpdatePositionsLedgerUrl(),
-  {
-    ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(ledgerOperationInput)
-  }
-);}
-
-
-
-
-
-export const getUpdatePositionsLedgerMutationKey = () => ['updatePositionsLedger'] as const;
-
-export const getUpdatePositionsLedgerMutationOptions = <TError = ErrorType<void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updatePositionsLedger>>, TError,UpdatePositionsLedgerMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof updatePositionsLedger>>, TError,UpdatePositionsLedgerMutationVariables, TContext> => {
-
-const mutationKey = getUpdatePositionsLedgerMutationKey();
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updatePositionsLedger>>, UpdatePositionsLedgerMutationVariables> = (props) => {
-          const {data} = props ?? {};
-
-          return  updatePositionsLedger(data,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type UpdatePositionsLedgerMutationResult = NonNullable<Awaited<ReturnType<typeof updatePositionsLedger>>>
-    export type UpdatePositionsLedgerMutationBody = BodyType<LedgerOperationInput>
-    export type UpdatePositionsLedgerMutationError = ErrorType<void>
-    export type UpdatePositionsLedgerMutationVariables = {data: BodyType<LedgerOperationInput>}
-
-    /**
- * @summary Perform a validated manual ledger action without connecting to a financial account
- */
-export const useUpdatePositionsLedger = <TError = ErrorType<void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updatePositionsLedger>>, TError,UpdatePositionsLedgerMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof updatePositionsLedger>>,
-        TError,
-        UpdatePositionsLedgerMutationVariables,
-        TContext
-      > => {
-      return useMutation(getUpdatePositionsLedgerMutationOptions(options), queryClient);
     }
 
 export const getGetManualScanUrl = () => {

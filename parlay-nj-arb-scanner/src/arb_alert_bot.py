@@ -320,66 +320,11 @@ def init_db(db_path: str, *, allow_create: bool = True) -> sqlite3.Connection:
                 payload TEXT NOT NULL
             )""")
         if current_version < 8:
-            conn.execute("""CREATE TABLE IF NOT EXISTS ledger_accounts(
-                id TEXT PRIMARY KEY,
-                name TEXT NOT NULL,
-                platform TEXT NOT NULL CHECK(platform IN ('sportsbook','exchange','cash')),
-                opening_balance_cents INTEGER NOT NULL,
-                opening_at TEXT NOT NULL,
-                cash_verified INTEGER NOT NULL DEFAULT 0 CHECK(cash_verified IN (0,1)),
-                exposure_limit_cents INTEGER CHECK(exposure_limit_cents IS NULL OR exposure_limit_cents >= 0),
-                timezone TEXT NOT NULL DEFAULT 'UTC',
-                idempotency_key TEXT NOT NULL UNIQUE,
-                created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL,
-                UNIQUE(platform, name)
-            )""")
-            conn.execute("""CREATE TABLE IF NOT EXISTS ledger_positions(
-                id TEXT PRIMARY KEY,
-                account_id TEXT NOT NULL REFERENCES ledger_accounts(id),
-                group_id TEXT,
-                kind TEXT NOT NULL CHECK(kind IN ('sportsbook_bet','kalshi_fill')),
-                status TEXT NOT NULL CHECK(status IN ('draft','open','settled','void','reversed')),
-                event TEXT NOT NULL DEFAULT '',
-                market TEXT NOT NULL DEFAULT '',
-                selection TEXT NOT NULL DEFAULT '',
-                external_ref TEXT,
-                placed_at TEXT NOT NULL,
-                stake_cents INTEGER NOT NULL CHECK(stake_cents > 0),
-                fee_cents INTEGER NOT NULL DEFAULT 0 CHECK(fee_cents >= 0),
-                payout_cents INTEGER CHECK(payout_cents IS NULL OR payout_cents >= 0),
-                outcome TEXT CHECK(outcome IS NULL OR outcome IN ('win','loss','push','void','partial')),
-                tax_category TEXT NOT NULL DEFAULT 'unknown',
-                tax_reviewed INTEGER NOT NULL DEFAULT 0 CHECK(tax_reviewed IN (0,1)),
-                evidence_ref TEXT,
-                idempotency_key TEXT NOT NULL UNIQUE,
-                created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL
-            )""")
-            conn.execute("""CREATE TABLE IF NOT EXISTS ledger_entries(
-                id TEXT PRIMARY KEY,
-                account_id TEXT NOT NULL REFERENCES ledger_accounts(id),
-                kind TEXT NOT NULL CHECK(kind IN ('deposit','withdrawal','position_stake','position_fee','settlement_payout','fee','adjustment','reversal')),
-                amount_cents INTEGER NOT NULL,
-                position_id TEXT REFERENCES ledger_positions(id),
-                occurred_at TEXT NOT NULL,
-                note TEXT NOT NULL DEFAULT '',
-                category TEXT NOT NULL DEFAULT 'unknown',
-                category_reviewed INTEGER NOT NULL DEFAULT 0 CHECK(category_reviewed IN (0,1)),
-                evidence_ref TEXT,
-                reversal_of TEXT UNIQUE REFERENCES ledger_entries(id),
-                idempotency_key TEXT NOT NULL UNIQUE,
-                created_at TEXT NOT NULL
-            )""")
-            conn.execute("CREATE INDEX IF NOT EXISTS ledger_entries_account_date ON ledger_entries(account_id, occurred_at)")
-            conn.execute("CREATE INDEX IF NOT EXISTS ledger_positions_account_status ON ledger_positions(account_id, status)")
-        if current_version < 9:
-            _ensure_columns(conn, "ledger_positions", {
-                "tax_reviewed": "INTEGER NOT NULL DEFAULT 0 CHECK(tax_reviewed IN (0,1))",
-            })
-            _ensure_columns(conn, "ledger_entries", {
-                "category_reviewed": "INTEGER NOT NULL DEFAULT 0 CHECK(category_reviewed IN (0,1))",
-            })
+            if __package__:
+                from .ledger_schema import migrate_ledger
+            else:
+                from ledger_schema import migrate_ledger
+            migrate_ledger(conn)
         conn.execute(
             """
             INSERT INTO schema_meta (key, value)

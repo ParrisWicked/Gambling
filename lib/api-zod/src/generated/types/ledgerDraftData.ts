@@ -6,4 +6,4 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export interface LedgerOperationResult { [key: string]: unknown }
+export type LedgerDraftData = { [key: string]: unknown };

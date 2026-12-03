@@ -5,20 +5,24 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { LedgerAccountLimitMode } from './ledgerAccountLimitMode';
 import type { LedgerAccountPlatform } from './ledgerAccountPlatform';
 
 export interface LedgerAccount {
   id: string;
   name: string;
   platform: LedgerAccountPlatform;
-  openingBalanceCents: number;
-  cashBalanceCents: number;
-  availableCashCents: number;
+  openingKnown: boolean;
+  complete: boolean;
+  availableCents: number;
   committedCents: number;
-  totalRecordedFundsCents: number;
-  cashVerified: boolean;
+  realizedCents: number;
   /** @nullable */
-  exposureLimitCents: number | null;
-  timezone: string;
-  openPositions: number;
+  maxPositionCents: number | null;
+  /** @nullable */
+  maxExposureCents: number | null;
+  limitMode: LedgerAccountLimitMode;
+  statementAt: string;
+  evidence: string;
+  warnings: string[];
 }

@@ -9,6 +9,118 @@ import * as zod from 'zod';
 
 
 /**
+ * @summary Read owner-entered actual positions and immutable journal
+ */
+export const GetLedgerResponse = zod.object({
+  "accounts": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "platform": zod.enum(['sportsbook', 'prediction_market']),
+  "openingKnown": zod.boolean(),
+  "complete": zod.boolean(),
+  "availableCents": zod.int(),
+  "committedCents": zod.int(),
+  "realizedCents": zod.int(),
+  "maxPositionCents": zod.int().nullable(),
+  "maxExposureCents": zod.int().nullable(),
+  "limitMode": zod.enum(['warn', 'block']),
+  "statementAt": zod.string(),
+  "evidence": zod.string(),
+  "warnings": zod.array(zod.string())
+})),
+  "entries": zod.array(zod.object({
+  "id": zod.string(),
+  "accountId": zod.string(),
+  "kind": zod.string(),
+  "occurredAt": zod.string(),
+  "recordedAt": zod.string(),
+  "actor": zod.string(),
+  "positionId": zod.string(),
+  "groupId": zod.string(),
+  "label": zod.string(),
+  "amountCents": zod.int(),
+  "feeCents": zod.int(),
+  "basisCents": zod.int(),
+  "proceedsCents": zod.int(),
+  "cashDeltaCents": zod.int(),
+  "realizedCents": zod.int(),
+  "grossWinningsCents": zod.int(),
+  "grossLossesCents": zod.int(),
+  "principalCents": zod.int(),
+  "contracts": zod.int(),
+  "outcome": zod.string(),
+  "externalRef": zod.string(),
+  "evidence": zod.string(),
+  "note": zod.string(),
+  "category": zod.string(),
+  "categoryReviewed": zod.boolean(),
+  "reversalOf": zod.string(),
+  "reversed": zod.boolean()
+})),
+  "positions": zod.array(zod.object({
+  "id": zod.string(),
+  "accountId": zod.string(),
+  "label": zod.string(),
+  "groupId": zod.string(),
+  "platform": zod.string(),
+  "costCents": zod.int(),
+  "remainingCents": zod.int(),
+  "contracts": zod.int(),
+  "status": zod.string()
+})),
+  "drafts": zod.array(zod.object({
+  "id": zod.string(),
+  "version": zod.int(),
+  "data": zod.record(zod.string(), zod.unknown())
+})),
+  "imports": zod.array(zod.object({
+  "id": zod.string(),
+  "version": zod.int(),
+  "data": zod.record(zod.string(), zod.unknown())
+})),
+  "notes": zod.string()
+})
+
+
+/**
+ * @summary Apply an idempotent owner ledger command, validated deterministically in Python
+ */
+export const commandLedgerBodyIdempotencyKeyMin = 8;
+export const commandLedgerBodyIdempotencyKeyMax = 120;
+
+
+
+export const CommandLedgerBody = zod.object({
+  "action": zod.enum(['account', 'account_update', 'draft_save', 'draft_delete', 'draft_post', 'post', 'reverse', 'classify', 'import_preview', 'import_confirm', 'allocation_check']),
+  "idempotencyKey": zod.string().min(commandLedgerBodyIdempotencyKeyMin).max(commandLedgerBodyIdempotencyKeyMax),
+  "data": zod.record(zod.string(), zod.unknown()).describe('Action-specific payload documented in LEDGER.md; validated again in Python')
+})
+
+export const CommandLedgerResponse = zod.object({
+  "result": zod.record(zod.string(), zod.unknown())
+})
+
+
+/**
+ * @summary Tax preparation only, with explicit year and timezone; never a filed return
+ */
+export const exportLedgerQueryYearMin = 2000;
+export const exportLedgerQueryYearMax = 2200;
+
+export const exportLedgerQueryTimezoneMax = 100;
+
+
+
+export const ExportLedgerQueryParams = zod.object({
+  "year": zod.coerce.number().int().min(exportLedgerQueryYearMin).max(exportLedgerQueryYearMax),
+  "timezone": zod.coerce.string().min(1).max(exportLedgerQueryTimezoneMax),
+  "format": zod.enum(['csv', 'xlsx'])
+})
+
+export const ExportLedgerResponse = zod.unknown()
+
+
+/**
  * @summary Read private offline backup health without odds or storage requests
  */
 export const GetBackupHealthResponse = zod.object({
@@ -276,97 +388,6 @@ export const CalculateScannerHedgeResponse = zod.object({
   "assumption": zod.string()
 })).optional()
 })
-
-
-/**
- * @summary Read owner-only manual accounts, positions and append-only ledger
- */
-export const GetPositionsLedgerResponse = zod.object({
-  "accounts": zod.array(zod.object({
-  "id": zod.string(),
-  "name": zod.string(),
-  "platform": zod.enum(['sportsbook', 'exchange', 'cash']),
-  "openingBalanceCents": zod.int(),
-  "cashBalanceCents": zod.int(),
-  "availableCashCents": zod.int(),
-  "committedCents": zod.int(),
-  "totalRecordedFundsCents": zod.int(),
-  "cashVerified": zod.boolean(),
-  "exposureLimitCents": zod.int().nullable(),
-  "timezone": zod.string(),
-  "openPositions": zod.int()
-})),
-  "positions": zod.array(zod.object({
-  "id": zod.string(),
-  "account_id": zod.string(),
-  "account_name": zod.string(),
-  "account_platform": zod.string(),
-  "group_id": zod.string().nullish(),
-  "kind": zod.enum(['sportsbook_bet', 'kalshi_fill']),
-  "status": zod.enum(['draft', 'open', 'settled', 'void', 'reversed']),
-  "event": zod.string(),
-  "market": zod.string(),
-  "selection": zod.string(),
-  "external_ref": zod.string().nullish(),
-  "placed_at": zod.string(),
-  "stake_cents": zod.int(),
-  "fee_cents": zod.int(),
-  "payout_cents": zod.int().nullish(),
-  "outcome": zod.string().nullish(),
-  "tax_category": zod.string(),
-  "tax_reviewed": zod.boolean(),
-  "evidence_ref": zod.string().nullish(),
-  "idempotency_key": zod.string()
-})),
-  "entries": zod.array(zod.object({
-  "id": zod.string(),
-  "account_id": zod.string(),
-  "account_name": zod.string(),
-  "account_platform": zod.string(),
-  "kind": zod.string(),
-  "amount_cents": zod.int(),
-  "position_id": zod.string().nullish(),
-  "occurred_at": zod.string(),
-  "note": zod.string(),
-  "category": zod.string(),
-  "category_reviewed": zod.boolean(),
-  "evidence_ref": zod.string().nullish(),
-  "reversal_of": zod.string().nullish(),
-  "idempotency_key": zod.string()
-})),
-  "warnings": zod.array(zod.string()),
-  "generatedAt": zod.string(),
-  "notice": zod.string()
-})
-
-
-/**
- * @summary Download a tax-preparation workbook from manual ledger entries
- */
-export const exportPositionsTaxXlsxQueryYearMin = 2000;
-export const exportPositionsTaxXlsxQueryYearMax = 2100;
-
-export const exportPositionsTaxXlsxQueryTimezoneMax = 80;
-
-
-
-export const ExportPositionsTaxXlsxQueryParams = zod.object({
-  "year": zod.coerce.number().int().min(exportPositionsTaxXlsxQueryYearMin).max(exportPositionsTaxXlsxQueryYearMax),
-  "timezone": zod.coerce.string().min(1).max(exportPositionsTaxXlsxQueryTimezoneMax)
-})
-
-export const ExportPositionsTaxXlsxResponse = zod.unknown()
-
-
-/**
- * @summary Perform a validated manual ledger action without connecting to a financial account
- */
-export const UpdatePositionsLedgerBody = zod.object({
-  "operation": zod.enum(['account', 'position', 'edit-draft', 'post', 'settle', 'cash-entry', 'reverse', 'import-preview', 'import-confirm', 'export', 'refresh']),
-  "data": zod.record(zod.string(), zod.unknown())
-})
-
-export const UpdatePositionsLedgerResponse = zod.record(zod.string(), zod.unknown())
 
 
 /**

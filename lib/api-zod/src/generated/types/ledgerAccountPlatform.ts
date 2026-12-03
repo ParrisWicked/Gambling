@@ -11,6 +11,5 @@ export type LedgerAccountPlatform = typeof LedgerAccountPlatform[keyof typeof Le
 
 export const LedgerAccountPlatform = {
   sportsbook: 'sportsbook',
-  exchange: 'exchange',
-  cash: 'cash',
+  prediction_market: 'prediction_market',
 } as const;

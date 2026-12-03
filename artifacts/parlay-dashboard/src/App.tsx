@@ -35,6 +35,7 @@ function Router() {
         <Route path="/sheet" component={SheetPage} />
         <Route path="/positions" component={PositionsPage} />
         <Route path="/history" component={HistoryPage} />
+        <Route path="/positions" component={PositionsPage} />
         <Route path="/settings" component={SettingsPage} />
         <Route component={NotFound} />
       </Switch>

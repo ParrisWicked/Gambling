@@ -8,20 +8,30 @@
 
 export interface LedgerEntry {
   id: string;
-  account_id: string;
-  account_name: string;
-  account_platform: string;
+  accountId: string;
   kind: string;
-  amount_cents: number;
-  /** @nullable */
-  position_id?: string | null;
-  occurred_at: string;
+  occurredAt: string;
+  recordedAt: string;
+  actor: string;
+  positionId: string;
+  groupId: string;
+  label: string;
+  amountCents: number;
+  feeCents: number;
+  basisCents: number;
+  proceedsCents: number;
+  cashDeltaCents: number;
+  realizedCents: number;
+  grossWinningsCents: number;
+  grossLossesCents: number;
+  principalCents: number;
+  contracts: number;
+  outcome: string;
+  externalRef: string;
+  evidence: string;
   note: string;
   category: string;
-  category_reviewed: boolean;
-  /** @nullable */
-  evidence_ref?: string | null;
-  /** @nullable */
-  reversal_of?: string | null;
-  idempotency_key: string;
+  categoryReviewed: boolean;
+  reversalOf: string;
+  reversed: boolean;
 }

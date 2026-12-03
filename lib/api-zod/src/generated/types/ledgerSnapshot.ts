@@ -6,14 +6,15 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { LedgerAccount } from './ledgerAccount';
+import type { LedgerDraft } from './ledgerDraft';
 import type { LedgerEntry } from './ledgerEntry';
 import type { LedgerPosition } from './ledgerPosition';
 
 export interface LedgerSnapshot {
   accounts: LedgerAccount[];
-  positions: LedgerPosition[];
   entries: LedgerEntry[];
-  warnings: string[];
-  generatedAt: string;
-  notice: string;
+  positions: LedgerPosition[];
+  drafts: LedgerDraft[];
+  imports: LedgerDraft[];
+  notes: string;
 }

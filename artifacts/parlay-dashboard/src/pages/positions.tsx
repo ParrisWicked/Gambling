@@ -1,609 +1,373 @@
-import { cloneElement, type FormEvent, type ReactElement, type ReactNode, useMemo, useRef, useState } from "react";
-import {
-  useGetPositionsLedger,
-  useUpdatePositionsLedger,
-  getGetPositionsLedgerQueryKey,
-  exportPositionsTaxXlsx,
-  type LedgerAccount,
-  type LedgerOperationInputOperation,
-  type LedgerPosition,
-  type LedgerSnapshot,
-} from "@workspace/api-client-react";
-import { useQueryClient } from "@tanstack/react-query";
-import {
-  ArrowDownLeft,
-  ArrowUpRight,
-  BookOpenCheck,
-  Check,
-  CircleAlert,
-  CircleDollarSign,
-  Download,
-  FileSpreadsheet,
-  Landmark,
-  LockKeyhole,
-  Plus,
-  ReceiptText,
-  RefreshCw,
-  ShieldCheck,
-  Upload,
-  WalletCards,
-  X,
-} from "lucide-react";
-import { PageHead } from "@/components/shell";
-import { money } from "@/lib/scanner";
+import { useState } from "react";
+import { AlertTriangle, ArrowDownToLine, BadgeCheck, BookOpenCheck, FileUp, Plus, ShieldAlert, WalletCards } from "lucide-react";
+import { exportLedger, useGetLedger } from "@workspace/api-client-react";
+import type { LedgerAccount, LedgerEntry, LedgerPosition } from "@workspace/api-client-react";
+import { useToast } from "@/hooks/use-toast";
+import { EmptyPanel, PageHead } from "@/components/shell";
+import { CreateAccountDialog, AccountSettingsDialog } from "@/components/ledger/account-dialogs";
+import { TransactionDialog, blankTx, txFromEntry, type TxValues } from "@/components/ledger/transaction-form";
+import { useLedger, useLedgerAction, errMsg, parseCents, centsToInput, usd, when } from "@/lib/ledger";
+import { Notice, Tag } from "@/components/ledger/fields";
 
-const localDate = () => {
-  const date = new Date();
-  date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
-  return date.toISOString().slice(0, 16);
+const CSV_TEMPLATE = "accountId,kind,occurredAt,externalRef,amountCents,feeCents,label,groupId,contracts,positionId,basisCents,proceedsCents,outcome,evidence,note,category,categoryReviewed\r\n";
+const localDateTime = () => {
+  const d = new Date();
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 };
-const iso = (value: string) => new Date(value).toISOString();
-const cents = (value: string) => {
-  if (!/^\d{1,8}(\.\d{1,2})?$/.test(value)) throw new Error("Enter an amount with up to two decimal places.");
-  return Math.round(Number(value) * 100);
+
+type TransactionDialogState = {
+  initial: TxValues;
+  draft?: { id: string; version: number };
+  lockKind?: boolean;
+  title: string;
 };
-const usd = (value: number) => money(value / 100);
-const newKey = () => crypto.randomUUID();
-const inputStyle = "w-full rounded-md border border-input bg-background px-3 py-2.5 text-sm text-foreground outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/15 placeholder:text-muted-foreground/70 disabled:cursor-not-allowed disabled:opacity-60";
-const buttonBase = "inline-flex min-h-10 items-center justify-center gap-2 rounded-md px-3.5 py-2 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50";
+type AllocationInput = { accountId: string; amount: string };
 
 export default function PositionsPage() {
-  const qc = useQueryClient();
-  const query = useGetPositionsLedger({ query: { retry: false } });
-  const mutation = useUpdatePositionsLedger();
-  const data = query.data as LedgerSnapshot | undefined;
+  const ledger = useLedger();
+  const { run, pending } = useLedgerAction();
+  const { toast } = useToast();
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
-  const [busy, setBusy] = useState(false);
-  const accountKey = useRef(newKey());
-  const positionKey = useRef(newKey());
-  const cashKey = useRef(newKey());
-  const [accountName, setAccountName] = useState("");
-  const [platform, setPlatform] = useState<"sportsbook" | "exchange" | "cash">("sportsbook");
-  const [opening, setOpening] = useState("");
-  const [verified, setVerified] = useState(false);
-  const [exposure, setExposure] = useState("");
-  const [accountTz, setAccountTz] = useState("America/New_York");
-  const [accountId, setAccountId] = useState("");
-  const [kind, setKind] = useState<"sportsbook_bet" | "kalshi_fill">("sportsbook_bet");
-  const [event, setEvent] = useState("");
-  const [market, setMarket] = useState("");
-  const [selection, setSelection] = useState("");
-  const [stake, setStake] = useState("");
-  const [fee, setFee] = useState("0");
-  const [placedAt, setPlacedAt] = useState(localDate());
-  const [taxCategory, setTaxCategory] = useState("unknown");
-  const [taxReviewed, setTaxReviewed] = useState(false);
-  const [externalRef, setExternalRef] = useState("");
-  const [evidenceRef, setEvidenceRef] = useState("");
-  const [groupId, setGroupId] = useState("");
-  const [editing, setEditing] = useState<LedgerPosition | null>(null);
-  const [cashAccount, setCashAccount] = useState("");
-  const [cashKind, setCashKind] = useState<"deposit" | "withdrawal" | "fee" | "adjustment">("deposit");
-  const [adjustmentDirection, setAdjustmentDirection] = useState<"increase" | "decrease">("increase");
-  const [cashAmount, setCashAmount] = useState("");
-  const [cashNote, setCashNote] = useState("");
-  const [cashDate, setCashDate] = useState(localDate());
-  const [settleId, setSettleId] = useState("");
-  const [outcome, setOutcome] = useState<"win" | "loss" | "push" | "void" | "partial">("win");
-  const [payout, setPayout] = useState("");
-  const [settledAt, setSettledAt] = useState(localDate());
-  const [csvText, setCsvText] = useState("");
-  const [preview, setPreview] = useState<{ validRows: number; duplicates: number; errors: { line: number; message: string }[]; canConfirm: boolean } | null>(null);
-  const [year, setYear] = useState(String(new Date().getFullYear()));
-  const [exportTz, setExportTz] = useState("America/New_York");
+  const [accountDialog, setAccountDialog] = useState(false);
+  const [settingsAccount, setSettingsAccount] = useState<LedgerAccount | null>(null);
+  const [transaction, setTransaction] = useState<TransactionDialogState | null>(null);
+  const [importCsv, setImportCsv] = useState("");
+  const [preview, setPreview] = useState<Record<string, unknown> | null>(null);
+  const [exportYear, setExportYear] = useState(String(new Date().getFullYear()));
+  const [exportTimezone, setExportTimezone] = useState(() => {
+    try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "America/New_York"; }
+    catch { return "America/New_York"; }
+  });
+  const [allocations, setAllocations] = useState<AllocationInput[]>([{ accountId: "", amount: "" }]);
+  const [allocationResult, setAllocationResult] = useState<Record<string, unknown> | null>(null);
 
-  const accounts = data?.accounts ?? [];
-  const positions = data?.positions ?? [];
-  const entries = data?.entries ?? [];
-  const openPositions = useMemo(() => positions.filter((p) => p.status === "open"), [positions]);
-  const realized = useMemo(() => positions
-    .filter((p) => (p.status === "settled" || p.status === "void") && p.payout_cents != null)
-    .reduce((total, p) => total + (p.payout_cents ?? 0) - p.stake_cents - p.fee_cents, 0), [positions]);
-  const cashTotal = useMemo(() => accounts.reduce((sum, account) => sum + account.cashBalanceCents, 0), [accounts]);
-  const committedTotal = useMemo(() => accounts.reduce((sum, account) => sum + account.committedCents, 0), [accounts]);
-  const reviewedCount = useMemo(() => positions.filter((p) => p.tax_reviewed).length, [positions]);
-
-  function reportError(reason: unknown) {
-    const apiError = reason as { data?: { error?: string }; message?: string };
-    setError(apiError?.data?.error ?? apiError?.message ?? "The ledger action failed. Refresh and try again.");
-  }
-
-  async function act(operation: LedgerOperationInputOperation, payload: Record<string, unknown>) {
-    setBusy(true);
-    setError("");
-    setNotice("");
-    try {
-      const result = await mutation.mutateAsync({ data: { operation, data: payload } });
-      await qc.invalidateQueries({ queryKey: getGetPositionsLedgerQueryKey() });
-      return result as Record<string, unknown>;
-    } catch (err) {
-      reportError(err);
-      throw err;
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function submitAccount(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    try {
-      const result = await act("account", {
-        name: accountName,
-        platform,
-        openingBalanceCents: cents(opening),
-        cashVerified: verified,
-        exposureLimitCents: exposure ? cents(exposure) : null,
-        timezone: accountTz,
-        openingAt: new Date().toISOString(),
-        idempotencyKey: accountKey.current,
-      });
-      accountKey.current = newKey();
-      setAccountName("");
-      setOpening("");
-      setExposure("");
-      setVerified(false);
-      setNotice("Account saved with the opening balance you entered.");
-      if (typeof result.id === "string") {
-        setAccountId(result.id);
-        setCashAccount(result.id);
-      }
-    } catch (err) { reportError(err); }
-  }
-
-  async function submitPosition(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    try {
-      const payload = {
-        accountId,
-        kind,
-        event,
-        market,
-        selection,
-        stakeCents: cents(stake),
-        feeCents: cents(fee || "0"),
-        placedAt: iso(placedAt),
-        taxCategory,
-        taxReviewed,
-        externalRef,
-        evidenceRef,
-        groupId,
-        ...(editing ? {} : { idempotencyKey: positionKey.current }),
-      };
-      if (editing) {
-        await act("edit-draft", { positionId: editing.id, ...payload });
-        setNotice("Draft updated. It has not changed account cash.");
-      } else {
-        await act("position", payload);
-        positionKey.current = newKey();
-        setNotice("Actual position saved as a draft. It does not affect cash until posted.");
-      }
-      setEditing(null);
-      setEvent("");
-      setMarket("");
-      setSelection("");
-      setStake("");
-      setFee("0");
-      setExternalRef("");
-      setEvidenceRef("");
-      setGroupId("");
-    } catch (err) { reportError(err); }
-  }
-
-  async function submitCash(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    try {
-      await act("cash-entry", {
-        accountId: cashAccount,
-        kind: cashKind,
-        direction: cashKind === "adjustment" ? adjustmentDirection : undefined,
-        amountCents: cents(cashAmount),
-        occurredAt: iso(cashDate),
-        note: cashNote,
-        taxCategory: "unknown",
-        idempotencyKey: cashKey.current,
-      });
-      cashKey.current = newKey();
-      setCashAmount("");
-      setCashNote("");
-      setNotice("Cash entry added to the append-only ledger.");
-    } catch (err) { reportError(err); }
-  }
-
-  async function submitSettlement(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    try {
-      await act("settle", {
-        positionId: settleId,
-        outcome,
-        payoutCents: cents(payout || "0"),
-        settledAt: iso(settledAt),
-        taxCategory,
-        taxReviewed,
-        evidenceRef,
-      });
-      setNotice("Settlement saved. Gross payout and net result remain separate.");
-      setPayout("");
-      setSettleId("");
-    } catch (err) { reportError(err); }
-  }
-
-  async function loadCsv(file?: File) {
-    setPreview(null);
-    setError("");
-    if (!file) return;
-    if (file.size > 1_000_000) {
-      setCsvText("");
-      setError("CSV must be no larger than 1 MB.");
-      return;
-    }
-    setCsvText(await file.text());
-  }
-
-  async function previewCsv() {
-    try {
-      const result = await act("import-preview", { csv: csvText });
-      setPreview(result as typeof preview);
-    } catch (err) { setPreview(null); reportError(err); }
-  }
-
-  async function confirmCsv() {
-    try {
-      const result = await act("import-confirm", { csv: csvText });
-      setNotice(`${String(result.created ?? 0)} draft rows imported. Review and post actual fills individually.`);
-      setPreview(null);
-      setCsvText("");
-    } catch (err) { reportError(err); }
-  }
-
-  async function exportTax() {
-    try {
-      const result = await act("export", { year: Number(year), timezone: exportTz });
-      const blob = new Blob([String(result.csv ?? "")], { type: "text/csv;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = `positions-tax-preparation-${year}.csv`;
-      anchor.click();
-      URL.revokeObjectURL(url);
-      setNotice(`Exported actual ledger records for ${year} in ${exportTz}. This is not a filed return or tax determination.`);
-    } catch (err) { reportError(err); }
-  }
-
-  async function exportWorkbook() {
-    setBusy(true);
-    setError("");
-    setNotice("");
-    try {
-      const blob = await exportPositionsTaxXlsx({ year: Number(year), timezone: exportTz });
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = `positions-tax-preparation-${year}.xlsx`;
-      anchor.click();
-      URL.revokeObjectURL(url);
-      setNotice(`Exported actual ledger records for ${year} in ${exportTz}. This is not a filed return or tax determination.`);
-    } catch (err) {
-      reportError(err);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function editPosition(p: LedgerPosition) {
-    setEditing(p);
-    setAccountId(p.account_id);
-    setKind(p.kind);
-    setEvent(p.event);
-    setMarket(p.market);
-    setSelection(p.selection);
-    setStake((p.stake_cents / 100).toFixed(2));
-    setFee((p.fee_cents / 100).toFixed(2));
-    setPlacedAt(p.placed_at.slice(0, 16));
-    setTaxCategory(p.tax_category);
-    setTaxReviewed(p.tax_reviewed);
-    setExternalRef(p.external_ref ?? "");
-    setEvidenceRef(p.evidence_ref ?? "");
-    setGroupId(p.group_id ?? "");
-  }
-
-  async function reverseEntry(id: string) {
-    const note = window.prompt("Explain this correction. The original entry will remain in the audit trail.");
-    if (!note?.trim()) return;
-    try {
-      await act("reverse", { entryId: id, occurredAt: new Date().toISOString(), note, idempotencyKey: newKey() });
-      setNotice("A reversal was appended. The original entry remains available for audit.");
-    } catch (err) { reportError(err); }
-  }
-
-  async function postPosition(id: string) {
-    try {
-      await act("post", { positionId: id });
-      setNotice("Position posted. Recorded cash and configured exposure checks were applied.");
-    } catch (err) { reportError(err); }
-  }
-
-  if (query.isLoading) return (
-    <div className="space-y-5" aria-label="Loading private ledger">
-      <div className="h-8 w-56 animate-pulse rounded bg-muted" />
-      <div className="grid gap-3 sm:grid-cols-3">{[1, 2, 3].map((item) => <div key={item} className="h-28 animate-pulse rounded-xl border bg-card" />)}</div>
-      <div className="h-64 animate-pulse rounded-xl border bg-card" />
-    </div>
-  );
-  if (query.isError || !data) return (
-    <section className="mx-auto max-w-xl rounded-xl border border-destructive/30 bg-card p-8 text-center" role="alert">
-      <CircleAlert className="mx-auto h-8 w-8 text-destructive" />
-      <h2 className="mt-4 text-xl font-bold">Ledger unavailable</h2>
-      <p className="mt-2 text-sm leading-6 text-muted-foreground">No ledger operation was completed. The scanner store may need the offline schema migration.</p>
-      <button className={`${buttonBase} mt-5 bg-primary text-primary-foreground`} onClick={() => void query.refetch()}><RefreshCw className="h-4 w-4" />Retry</button>
+  if (ledger.isLoading) return <div className="rounded-lg border bg-card p-6 text-sm" data-testid="status-ledger-loading">Loading owner-entered ledger…</div>;
+  if (ledger.isError || !ledger.data) return (
+    <section className="max-w-2xl rounded-lg border border-destructive/30 bg-card p-6" data-testid="status-ledger-error">
+      <AlertTriangle className="mb-2 h-5 w-5 text-destructive" />
+      <h1 className="text-xl font-bold">The actual-transactions ledger is unavailable</h1>
+      <p className="mt-2 text-sm text-muted-foreground">No quote or opening balance was used as a substitute. Verify the local store and run the documented offline migration. No scan or trade was attempted.</p>
+      <button className="mt-4 rounded border px-3 py-2 text-sm" onClick={() => void ledger.refetch()}>Retry ledger</button>
     </section>
   );
 
+  const { accounts, entries, positions, drafts, imports, notes } = ledger.data;
+  const byAccount = new Map(accounts.map(a => [a.id, a]));
+  const openPositions = positions.filter(p => p.remainingCents > 0);
+  const totals = [
+    { label: "Available cash", cents: accounts.reduce((n, a) => n + a.availableCents, 0), hint: "Recorded owner-entered balances" },
+    { label: "Committed funds", cents: accounts.reduce((n, a) => n + a.committedCents, 0), hint: "Basis still in actual open positions" },
+    { label: "Realized P&L", cents: accounts.reduce((n, a) => n + a.realizedCents, 0), hint: "Settlements and actual recorded fees" },
+  ];
+
+  const showSuccess = (message: string) => toast({ title: "Saved", description: message });
+  const runCommand = async (action: Parameters<typeof run>[0], data: Record<string, unknown>) => {
+    setError("");
+    try {
+      const result = await run(action, data);
+      return result;
+    } catch (err) {
+      setError(errMsg(err));
+      throw err;
+    }
+  };
+
+  const reverse = async (entry: LedgerEntry) => {
+    const reason = window.prompt("Why is this posted entry incorrect? The original remains in the audit trail.");
+    if (!reason?.trim()) return;
+    const evidence = window.prompt("Evidence reference for this correction (optional):") ?? "";
+    try {
+      await runCommand("reverse", { entryId: entry.id, occurredAt: new Date().toISOString(), note: reason.trim(), evidence });
+      showSuccess("A signed reversal was appended. The original entry remains visible.");
+    } catch { /* The visible error state explains the failed operation. */ }
+  };
+
+  const reviewCategory = async (entry: LedgerEntry) => {
+    const category = window.prompt("Enter the owner-reviewed tax category. Leave blank to keep it unknown:", entry.category === "unknown" ? "" : entry.category);
+    if (!category?.trim()) return;
+    const evidence = window.prompt("Evidence or adviser note for this category (optional):") ?? "";
+    try {
+      await runCommand("classify", { entryId: entry.id, category: category.trim(), reviewed: true, evidence, note: "Owner-reviewed label; not a legal determination." });
+      showSuccess("The category review was appended to the audit history.");
+    } catch { /* The visible error state explains the failed operation. */ }
+  };
+
+  const previewCsv = async (text: string) => {
+    setError("");
+    try {
+      const result = await runCommand("import_preview", { csv: text });
+      setPreview(result);
+      showSuccess("Preview created. No transactions were posted.");
+    } catch { setPreview(null); }
+  };
+
+  const confirmImport = async () => {
+    if (!preview?.id) return;
+    try {
+      const result = await runCommand("import_confirm", { id: String(preview.id) });
+      setPreview({ ...preview, status: "confirmed", confirmation: result });
+      showSuccess(`${String(result.posted ?? 0)} new transaction(s) posted; ${String(result.duplicates ?? 0)} duplicate(s) skipped.`);
+    } catch { /* Preview remains available to inspect and retry. */ }
+  };
+
+  const downloadExport = async (format: "csv" | "xlsx") => {
+    setError("");
+    const year = Number(exportYear);
+    if (!Number.isInteger(year) || year < 2000 || year > 2200 || !exportTimezone.trim()) {
+      setError("Choose a reporting year from 2000 to 2200 and an IANA timezone.");
+      return;
+    }
+    try {
+      const blob = await exportLedger({ year, timezone: exportTimezone.trim(), format }, { responseType: "blob" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url; link.download = `actual-ledger-${year}.${format}`; link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showSuccess("Tax-preparation export downloaded. Have a qualified tax professional review treatment before filing.");
+    } catch (err) { setError(errMsg(err)); }
+  };
+
+  const checkAllocation = async () => {
+    setAllocationResult(null);
+    const values: { accountId: string; amountCents: number }[] = [];
+    for (let index = 0; index < allocations.length; index++) {
+      const row = allocations[index];
+      const amount = parseCents(row.amount);
+      if (!row.accountId || amount == null || Number.isNaN(amount) || amount <= 0) {
+        setError(`Allocation ${index + 1}: choose an account and enter a positive amount in dollars.`);
+        return;
+      }
+      values.push({ accountId: row.accountId, amountCents: amount });
+    }
+    try {
+      setAllocationResult(await runCommand("allocation_check", { allocations: values }));
+    } catch { /* The visible error state explains the failed operation. */ }
+  };
+
+  const downloadTemplate = () => {
+    const url = URL.createObjectURL(new Blob([CSV_TEMPLATE], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a"); link.href = url; link.download = "actual-ledger-template.csv"; link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
   return (
-    <div className="space-y-7 pb-10" data-testid="page-positions">
-      <div className="relative overflow-hidden rounded-2xl border border-primary/10 bg-card px-5 py-6 shadow-sm md:px-8 md:py-8">
-        <div className="absolute -right-10 -top-16 h-56 w-56 rounded-full border-[26px] border-accent/10" aria-hidden="true" />
-        <div className="relative flex flex-col justify-between gap-6 md:flex-row md:items-end">
-          <div className="max-w-2xl">
-            <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-primary/10 bg-background/80 px-3 py-1 font-mono text-[10px] uppercase tracking-[0.18em] text-primary">
-              <LockKeyhole className="h-3 w-3" /> Private owner ledger
-            </div>
-            <PageHead kicker="Actual records only" title="Positions & Ledger"
-              sub={<>A careful record of your real cash, fills and settlements. <span className="font-semibold text-foreground">Research quotes stay elsewhere.</span></>} />
-          </div>
-          <div className="relative flex shrink-0 items-center gap-2 rounded-lg border border-border/70 bg-background/80 px-3 py-2 text-xs text-muted-foreground">
-            <span className="h-2 w-2 rounded-full bg-primary/70" />
-            Manual records only
-            {data.generatedAt && <span className="hidden border-l pl-2 font-mono sm:inline">Updated {new Date(data.generatedAt).toLocaleString()}</span>}
-          </div>
+    <div className="space-y-5" data-testid="page-positions-ledger">
+      <PageHead kicker="Owner-entered actuals" title="Positions & Ledger"
+        sub="Record real sportsbook bets, exchange fills, fees, cash movements and settlements. No account synchronization, trading, or quote-to-fill conversion." />
+      <div className="flex items-start gap-2 rounded-lg border border-accent/30 bg-accent/[0.06] p-3 text-sm">
+        <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
+        <p>{notes}</p>
+      </div>
+      {error && <Notice tone="error" testid="status-ledger-error-message">{error}</Notice>}
+
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Recorded ledger totals">
+        {totals.map(card => <div key={card.label} className="rounded-lg border bg-card p-4" data-testid={`card-ledger-${card.label.toLowerCase().replaceAll(" ", "-")}`}>
+          <div className="text-xs uppercase tracking-wide text-muted-foreground">{card.label}</div>
+          <div className="mt-1 font-mono text-2xl font-bold tabular-nums">{usd(card.cents)}</div>
+          <div className="mt-1 text-xs text-muted-foreground">{card.hint}</div>
+        </div>)}
+        <div className="rounded-lg border bg-card p-4" data-testid="card-ledger-incomplete">
+          <div className="text-xs uppercase tracking-wide text-muted-foreground">Incomplete accounts</div>
+          <div className="mt-1 font-mono text-2xl font-bold">{accounts.filter(a => !a.complete).length}</div>
+          <div className="mt-1 text-xs text-muted-foreground">Balances stay owner-reported and unverified</div>
         </div>
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-3" aria-label="Ledger overview">
-        <Metric icon={<WalletCards className="h-4 w-4" />} label="Recorded cash" value={usd(cashTotal)} detail={`${accounts.length} manually recorded ${accounts.length === 1 ? "account" : "accounts"}`} />
-        <Metric icon={<ArrowUpRight className="h-4 w-4" />} label="Committed in open positions" value={usd(committedTotal)} detail={`${openPositions.length} open ${openPositions.length === 1 ? "position" : "positions"}`} />
-        <Metric icon={<CircleDollarSign className="h-4 w-4" />} label="Realized result" value={usd(realized)} detail={`${reviewedCount} of ${positions.length} categories reviewed`} valueClass={realized < 0 ? "text-destructive" : "text-primary"} />
-      </div>
-
-      <div className="flex gap-3 rounded-xl border border-amber-700/20 bg-amber-500/[0.07] p-4 text-sm leading-6" role="note">
-        <BookOpenCheck className="mt-0.5 h-5 w-5 shrink-0 text-amber-800 dark:text-amber-400" />
-        <p><strong className="text-foreground">For record-keeping and tax preparation support only.</strong> This is not tax advice, a tax determination or a filed return. Keep source statements and ask a qualified tax professional to review classifications before filing.</p>
-      </div>
-
-      {data.notice && <p className="rounded-lg border border-primary/15 bg-primary/[0.04] px-4 py-3 text-sm text-foreground/85" role="note">{data.notice}</p>}
-      {error && <p className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/[0.04] p-3 text-sm text-destructive" role="alert"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />{error}</p>}
-      {notice && <p className="flex items-start gap-2 rounded-lg border border-primary/20 bg-primary/[0.04] p-3 text-sm" role="status"><Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" />{notice}</p>}
-      {data.warnings.map((warning) => <p key={warning} className="flex gap-2 rounded-lg border border-amber-700/25 bg-amber-500/[0.06] p-3 text-sm text-amber-900 dark:text-amber-300" role="alert"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />{warning}</p>)}
-
-      <section aria-labelledby="accounts-heading" className="space-y-3">
-        <SectionHeading icon={<Landmark className="h-4 w-4" />} eyebrow="Where your money sits" title="Recorded accounts" id="accounts-heading" />
-        {accounts.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-primary/25 bg-card px-5 py-7">
-            <p className="text-sm font-semibold">Start with the statement in front of you.</p>
-            <p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">Add an account and enter its explicit opening balance. The ledger never assumes starting funds or syncs a sportsbook balance.</p>
-          </div>
-        ) : (
-          <div className="grid gap-3 lg:grid-cols-2">
-            {accounts.map((account) => <AccountCard key={account.id} account={account} />)}
-          </div>
-        )}
       </section>
 
-      <section className="grid gap-4 xl:grid-cols-2" aria-label="Ledger actions">
-        <form onSubmit={submitAccount} className="space-y-4 rounded-xl border bg-card p-5 shadow-sm md:p-6">
-          <PanelTitle icon={<Plus className="h-4 w-4" />} eyebrow="Set the baseline" title="Add an account" />
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Account name"><input required maxLength={100} className={inputStyle} value={accountName} onChange={(e) => setAccountName(e.target.value)} placeholder="For example, sportsbook wallet" /></Field>
-            <Field label="Account type"><select className={inputStyle} value={platform} onChange={(e) => setPlatform(e.target.value as typeof platform)}><option value="sportsbook">Sportsbook</option><option value="exchange">Prediction market / exchange</option><option value="cash">Cash account</option></select></Field>
-            <Field label="Opening balance ($)"><input required inputMode="decimal" className={inputStyle} value={opening} onChange={(e) => setOpening(e.target.value)} placeholder="0.00" /></Field>
-            <Field label="Maximum committed exposure ($)"><input inputMode="decimal" className={inputStyle} value={exposure} onChange={(e) => setExposure(e.target.value)} placeholder="No limit configured" /></Field>
-            <Field label="Account timezone"><input required className={inputStyle} value={accountTz} onChange={(e) => setAccountTz(e.target.value)} /></Field>
-          </div>
-          <label className="flex items-start gap-2.5 rounded-lg bg-muted/55 p-3 text-xs leading-5 text-muted-foreground">
-            <input type="checkbox" className="mt-1 accent-primary" checked={verified} onChange={(e) => setVerified(e.target.checked)} />
-            <span><strong className="text-foreground">I checked this opening balance against a statement.</strong> This is still manually recorded, not a live sync.</span>
-          </label>
-          <button disabled={busy} className={`${buttonBase} bg-primary text-primary-foreground`}><Plus className="h-4 w-4" />Save account</button>
-        </form>
+      <div className="flex flex-wrap gap-2">
+        <button data-testid="button-new-ledger-account" onClick={() => setAccountDialog(true)} className="inline-flex items-center gap-2 rounded bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground"><Plus className="h-4 w-4" />Create account</button>
+        <button data-testid="button-new-ledger-transaction" onClick={() => setTransaction({ initial: blankTx(), title: "Record actual activity" })} className="inline-flex items-center gap-2 rounded border bg-card px-4 py-2 text-sm font-semibold"><Plus className="h-4 w-4" />Record transaction</button>
+      </div>
 
-        <form onSubmit={submitPosition} className="space-y-4 rounded-xl border bg-card p-5 shadow-sm md:p-6">
-          <PanelTitle icon={<ReceiptText className="h-4 w-4" />} eyebrow={editing ? "Draft changes only" : "Capture a real fill"} title={editing ? "Edit draft position" : "Record an actual position"} />
-          {accounts.length === 0 ? <div className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">Create an account before recording a position.</div> : <>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Account"><select required className={inputStyle} value={accountId} onChange={(e) => setAccountId(e.target.value)}><option value="">Select account</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name} · {a.platform}</option>)}</select></Field>
-              <Field label="Position type"><select disabled={!!editing} className={inputStyle} value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}><option value="sportsbook_bet">Sportsbook bet</option><option value="kalshi_fill">Kalshi fill</option></select></Field>
-              <Field label="Event"><input className={inputStyle} value={event} onChange={(e) => setEvent(e.target.value)} placeholder="Optional event label" /></Field>
-              <Field label="Market"><input className={inputStyle} value={market} onChange={(e) => setMarket(e.target.value)} placeholder="Moneyline, contract, etc." /></Field>
-              <Field label="Selection"><input className={inputStyle} value={selection} onChange={(e) => setSelection(e.target.value)} /></Field>
-              <Field label="Stake / cost ($)"><input required inputMode="decimal" className={inputStyle} value={stake} onChange={(e) => setStake(e.target.value)} placeholder="0.00" /></Field>
-              <Field label="Fees ($)"><input inputMode="decimal" className={inputStyle} value={fee} onChange={(e) => setFee(e.target.value)} /></Field>
-              <Field label="Placed at"><input required type="datetime-local" className={inputStyle} value={placedAt} onChange={(e) => setPlacedAt(e.target.value)} /></Field>
-              <Field label="Tax category"><input className={inputStyle} value={taxCategory} onChange={(e) => setTaxCategory(e.target.value)} placeholder="unknown" /></Field>
-              <Field label="Linked hedge group ID"><input className={inputStyle} value={groupId} onChange={(e) => setGroupId(e.target.value)} placeholder="Optional shared group ID" /></Field>
-              <Field label="Statement / fill ID"><input className={inputStyle} value={externalRef} onChange={(e) => setExternalRef(e.target.value)} /></Field>
-              <Field label="Evidence reference"><input className={inputStyle} value={evidenceRef} onChange={(e) => setEvidenceRef(e.target.value)} placeholder="Private statement filename or note" /></Field>
-            </div>
-            <label className="flex items-start gap-2.5 text-xs leading-5 text-muted-foreground"><input type="checkbox" className="mt-1 accent-primary" checked={taxReviewed} onChange={(e) => setTaxReviewed(e.target.checked)} /><span>I reviewed this category. Leave unchecked or use “unknown” if classification is unresolved.</span></label>
-            <p className="rounded-md bg-muted/50 px-3 py-2 text-xs leading-5 text-muted-foreground">Save creates a draft only. It does not affect account cash; posting checks recorded cash and the configured exposure limit.</p>
-            <div className="flex flex-wrap gap-2">
-              <button disabled={busy} className={`${buttonBase} bg-primary text-primary-foreground`}>{editing ? <Check className="h-4 w-4" /> : <Plus className="h-4 w-4" />}{editing ? "Save draft changes" : "Save as draft"}</button>
-              {editing && <button type="button" className={`${buttonBase} border bg-background`} onClick={() => setEditing(null)}><X className="h-4 w-4" />Cancel edit</button>}
-            </div>
-          </>}
-        </form>
-
-        <form onSubmit={submitCash} className="space-y-4 rounded-xl border bg-card p-5 shadow-sm md:p-6">
-          <PanelTitle icon={<ArrowDownLeft className="h-4 w-4" />} eyebrow="Append-only entry" title="Cash movement or fee" />
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Account"><select required className={inputStyle} value={cashAccount} onChange={(e) => setCashAccount(e.target.value)}><option value="">Select account</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></Field>
-            <Field label="Entry type"><select className={inputStyle} value={cashKind} onChange={(e) => setCashKind(e.target.value as typeof cashKind)}><option value="deposit">Deposit</option><option value="withdrawal">Withdrawal</option><option value="fee">Fee</option><option value="adjustment">Correction adjustment</option></select></Field>
-            {cashKind === "adjustment" && <Field label="Adjustment direction"><select className={inputStyle} value={adjustmentDirection} onChange={(e) => setAdjustmentDirection(e.target.value as typeof adjustmentDirection)}><option value="increase">Increase recorded cash</option><option value="decrease">Decrease recorded cash</option></select></Field>}
-            <Field label="Amount ($)"><input required inputMode="decimal" className={inputStyle} value={cashAmount} onChange={(e) => setCashAmount(e.target.value)} /></Field>
-            <Field label="Date"><input required type="datetime-local" className={inputStyle} value={cashDate} onChange={(e) => setCashDate(e.target.value)} /></Field>
-            <Field label="Note / evidence reference"><input className={inputStyle} value={cashNote} onChange={(e) => setCashNote(e.target.value)} /></Field>
-          </div>
-          <p className="text-xs leading-5 text-muted-foreground">Entries are added to the audit trail. Corrections append a reversal rather than changing history.</p>
-          <button disabled={busy || accounts.length === 0} className={`${buttonBase} bg-primary text-primary-foreground`}><Plus className="h-4 w-4" />Append cash entry</button>
-        </form>
-
-        <form onSubmit={submitSettlement} className="space-y-4 rounded-xl border bg-card p-5 shadow-sm md:p-6">
-          <PanelTitle icon={<ShieldCheck className="h-4 w-4" />} eyebrow="Close the real position" title="Reconcile a settlement" />
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Open position"><select required className={inputStyle} value={settleId} onChange={(e) => setSettleId(e.target.value)}><option value="">Select position</option>{openPositions.map((p) => <option key={p.id} value={p.id}>{p.event || p.market || p.id.slice(0, 8)} · {usd(p.stake_cents)}</option>)}</select></Field>
-            <Field label="Result"><select className={inputStyle} value={outcome} onChange={(e) => setOutcome(e.target.value as typeof outcome)}>{["win", "loss", "push", "void", "partial"].map((x) => <option key={x} value={x}>{x[0].toUpperCase() + x.slice(1)}</option>)}</select></Field>
-            <Field label="Gross payout returned ($)"><input required inputMode="decimal" className={inputStyle} value={payout} onChange={(e) => setPayout(e.target.value)} placeholder="Includes returned stake" /></Field>
-            <Field label="Settlement date"><input type="datetime-local" required className={inputStyle} value={settledAt} onChange={(e) => setSettledAt(e.target.value)} /></Field>
-            <Field label="Tax category"><input className={inputStyle} value={taxCategory} onChange={(e) => setTaxCategory(e.target.value)} /></Field>
-            <Field label="Evidence reference"><input className={inputStyle} value={evidenceRef} onChange={(e) => setEvidenceRef(e.target.value)} /></Field>
-          </div>
-          <label className="flex items-start gap-2.5 text-xs leading-5 text-muted-foreground"><input type="checkbox" className="mt-1 accent-primary" checked={taxReviewed} onChange={(e) => setTaxReviewed(e.target.checked)} /><span>I reviewed this category; this is not a tax determination.</span></label>
-          <p className="rounded-md bg-muted/50 px-3 py-2 text-xs leading-5 text-muted-foreground">Gross payout includes returned principal. Net result is payout minus stake and fees; the entered result is not independently verified.</p>
-          <button disabled={busy || openPositions.length === 0} className={`${buttonBase} bg-primary text-primary-foreground`}><Check className="h-4 w-4" />Save settlement</button>
-        </form>
-      </section>
-
-      <section className="space-y-4 rounded-xl border bg-card p-5 shadow-sm md:p-6" aria-labelledby="import-heading">
-        <PanelTitle icon={<Upload className="h-4 w-4" />} eyebrow="Manual file only · 1 MB maximum" title="Import fills as drafts" id="import-heading" />
-        <p className="max-w-3xl text-sm leading-6 text-muted-foreground">Preview validates every row before import. Required headers: <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">account_id, kind, placed_at, stake_cents</code>. Use cents as integers. No formulas or provider sync are run.</p>
-        <div className="mt-4 flex flex-wrap items-center gap-3">
-          <label className={`${buttonBase} cursor-pointer border bg-background hover:bg-muted/60`}>
-            <Upload className="h-4 w-4" />Choose CSV
-            <input className="sr-only" type="file" accept=".csv,text/csv" onChange={(e) => void loadCsv(e.target.files?.[0])} />
-          </label>
-          <span className="text-xs text-muted-foreground" aria-live="polite">{csvText ? `${(new Blob([csvText]).size / 1024).toFixed(1)} KB loaded` : "No file selected"}</span>
-          <button type="button" disabled={busy || !csvText} onClick={() => void previewCsv()} className={`${buttonBase} border bg-background`}>Preview import</button>
-          {preview && <button type="button" disabled={busy || !preview.canConfirm} onClick={() => void confirmCsv()} className={`${buttonBase} bg-primary text-primary-foreground`}><Check className="h-4 w-4" />Confirm {preview.validRows} draft rows</button>}
-        </div>
-        {preview && <div className="mt-4 rounded-lg border bg-muted/35 p-4 text-sm" role="status">
-          <p className="font-semibold">{preview.validRows} valid rows <span className="font-normal text-muted-foreground">· {preview.duplicates} idempotent duplicates · {preview.errors.length} errors</span></p>
-          {preview.errors.length > 0 && <ul className="mt-2 space-y-1 text-destructive">{preview.errors.map((item) => <li key={`${item.line}-${item.message}`}>Line {item.line}: {item.message}</li>)}</ul>}
-          <p className="mt-2 text-xs text-muted-foreground">Confirmed rows enter as drafts and do not affect cash until reviewed and posted.</p>
+      {!accounts.length ? <EmptyPanel title="No actual accounts recorded"
+        body={<>Create an account using a real statement. You must explicitly enter an opening balance, including zero, or leave it unknown. Quotes and research opportunities never count as fills or funds.</>} /> :
+        <div className="space-y-4">
+          {accounts.map(account => <AccountPanel key={account.id} account={account}
+            positions={positions.filter(p => p.accountId === account.id)}
+            entries={entries.filter(e => e.accountId === account.id)}
+            onSettings={() => setSettingsAccount(account)}
+            onSettle={position => setTransaction({
+              initial: blankTx({ accountId: account.id, kind: "settlement", positionId: position.id,
+                basis: centsToInput(position.remainingCents), occurredAt: localDateTime() }),
+              lockKind: true, title: `Settle ${position.label}`,
+            })}
+            onReverse={reverse} onClassify={reviewCategory} />)}
         </div>}
-      </section>
 
-      <section className="space-y-4 rounded-xl border bg-card p-5 shadow-sm md:p-6" aria-labelledby="export-heading">
-        <div className="flex flex-col justify-between gap-4 md:flex-row md:items-start">
-          <PanelTitle icon={<Download className="h-4 w-4" />} eyebrow="Actual ledger records" title="Tax-preparation exports" id="export-heading" />
-          <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 font-mono text-[10px] uppercase tracking-wide text-muted-foreground"><ShieldCheck className="h-3.5 w-3.5" />Categories remain reviewable</span>
-        </div>
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-          <Field label="Tax year"><input type="number" min="2000" max="2100" className={`${inputStyle} sm:w-32`} value={year} onChange={(e) => setYear(e.target.value)} /></Field>
-          <Field label="Report timezone"><input className={`${inputStyle} sm:w-64`} value={exportTz} onChange={(e) => setExportTz(e.target.value)} /></Field>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" disabled={busy} onClick={() => void exportTax()} className={`${buttonBase} bg-primary text-primary-foreground`}><Download className="h-4 w-4" />Download CSV</button>
-            <button type="button" disabled={busy} onClick={() => void exportWorkbook()} className={`${buttonBase} border bg-background`}><FileSpreadsheet className="h-4 w-4" />Download XLSX</button>
+      <section className="rounded-lg border bg-card p-4" data-testid="panel-ledger-drafts">
+        <h2 className="font-bold">Unposted drafts · {drafts.length}</h2>
+        <p className="mt-1 text-xs text-muted-foreground">Drafts do not affect balances or tax reports until posted. Editing saves a new version; posting still validates current account and position state.</p>
+        {drafts.length ? <div className="mt-3 space-y-2">{drafts.map(draft => <div key={draft.id} className="flex flex-wrap items-center justify-between gap-2 rounded border p-2 text-sm" data-testid={`row-ledger-draft-${draft.id}`}>
+          <span>{String(draft.data.kind ?? "Incomplete draft")} · v{draft.version} · {String(draft.data.externalRef || draft.id.slice(0, 8))}</span>
+          <div className="flex gap-2">
+            <button data-testid={`button-edit-ledger-draft-${draft.id}`} onClick={() => setTransaction({
+              initial: txFromEntry(draft.data), draft: { id: draft.id, version: draft.version }, title: "Edit saved draft",
+            })} className="rounded border px-2.5 py-1.5 text-xs">Edit draft</button>
+            <button data-testid={`button-post-ledger-draft-${draft.id}`} disabled={pending} onClick={async () => {
+              try { await runCommand("draft_post", { id: draft.id, version: draft.version }); showSuccess("The draft was posted as an actual journal entry."); }
+              catch { /* The visible error state explains the failed operation. */ }
+            }} className="rounded border px-2.5 py-1.5 text-xs">Post</button>
+            <button data-testid={`button-delete-ledger-draft-${draft.id}`} disabled={pending} onClick={async () => {
+              if (!window.confirm("Delete this unposted draft? It has no balance effect.")) return;
+              try { await runCommand("draft_delete", { id: draft.id, version: draft.version }); showSuccess("Unposted draft deleted."); }
+              catch { /* The visible error state explains the failed operation. */ }
+            }} className="rounded border border-destructive/30 px-2.5 py-1.5 text-xs text-destructive">Delete</button>
           </div>
-        </div>
-        <p className="mt-3 max-w-4xl text-xs leading-5 text-muted-foreground">Records are grouped by transaction date in the selected timezone. Gross result is payout minus stake, fees are separate, principal return is shown as payout, and unknown categories remain unknown. Exports are not tax advice or a filed return.</p>
+        </div>)}</div> : <p className="mt-2 text-sm text-muted-foreground">No saved drafts.</p>}
       </section>
 
-      <section className="overflow-hidden rounded-xl border bg-card shadow-sm" aria-labelledby="positions-heading">
-        <div className="flex flex-col justify-between gap-2 border-b px-5 py-4 md:flex-row md:items-end md:px-6">
-          <div><p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">Only what you entered</p><h2 id="positions-heading" className="mt-1 text-xl font-bold tracking-tight">Actual positions</h2></div>
-          <p className={`font-mono text-sm ${realized < 0 ? "text-destructive" : "text-primary"}`}>Realized {usd(realized)} <span className="font-sans text-xs text-muted-foreground">· settled and void positions · payout − stake − fees</span></p>
+      <section className="grid gap-4 xl:grid-cols-2">
+        <div className="rounded-lg border bg-card p-4">
+          <h2 className="flex items-center gap-2 font-bold"><FileUp className="h-4 w-4" />Preview and confirm CSV import</h2>
+          <p className="mt-1 text-xs text-muted-foreground">Maximum 200 rows or 60KB. Use the template for required headers; money must be integer cents. Preview validates and freezes rows without posting.</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <label className="rounded border bg-background px-3 py-2 text-sm">Choose CSV file<input data-testid="input-ledger-csv-file" className="sr-only" type="file" accept=".csv,text/csv"
+              onChange={async e => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                const text = await file.text(); setImportCsv(text); await previewCsv(text);
+                e.currentTarget.value = "";
+              }} /></label>
+            <button data-testid="button-download-ledger-csv-template" onClick={downloadTemplate} className="rounded border px-3 py-2 text-sm">Download header template</button>
+          </div>
+          <textarea data-testid="input-ledger-csv-paste" rows={4} value={importCsv} onChange={e => setImportCsv(e.target.value)}
+            placeholder="Or paste statement rows using the template headers…" className="mt-3 w-full rounded border bg-background p-2 font-mono text-xs" />
+          <button data-testid="button-preview-ledger-csv" disabled={pending || !importCsv.trim()} onClick={() => void previewCsv(importCsv)}
+            className="mt-2 rounded border px-3 py-2 text-sm disabled:opacity-50">Preview pasted CSV</button>
+          {preview && <ImportPreview preview={preview} pending={pending} onConfirm={() => void confirmImport()} />}
+          {!!imports.length && <p className="mt-3 text-xs text-muted-foreground">Saved import receipts: {imports.map(item => `${item.id.slice(0, 8)} (${String(item.data.status ?? "preview")})`).join(" · ")}</p>}
         </div>
-        {positions.length === 0 ? <EmptyState title="No actual positions recorded" body="Drafts, open fills and settlements will appear here. Scanner opportunities stay in their separate research pages." /> :
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[900px] text-left text-sm">
-              <thead><tr className="border-b bg-muted/35 font-mono text-[10px] uppercase tracking-wider text-muted-foreground"><th className="px-5 py-3">Date / account</th><th className="px-3 py-3">Actual position</th><th className="px-3 py-3">Stake / fee</th><th className="px-3 py-3">Status / result</th><th className="px-3 py-3">Payout / net</th><th className="px-3 py-3">Tax category</th><th className="px-5 py-3">Action</th></tr></thead>
-              <tbody>{positions.map((p) => <tr key={p.id} className="border-b last:border-0 hover:bg-muted/20" data-testid={`row-position-${p.id}`}>
-                <td className="px-5 py-3.5 whitespace-nowrap">{new Date(p.placed_at).toLocaleString()}<div className="mt-1 text-xs text-muted-foreground">{p.account_name}</div></td>
-                <td className="px-3 py-3.5"><span className="font-medium">{p.kind === "kalshi_fill" ? "Kalshi fill" : "Sportsbook bet"}</span><div>{p.event || p.market || "Unlabeled"}</div><div className="text-xs text-muted-foreground">{p.selection || "No selection entered"}</div>{p.group_id && <div className="mt-1 font-mono text-[10px] text-muted-foreground">Group {p.group_id}</div>}</td>
-                <td className="px-3 py-3.5 font-mono tabular-nums whitespace-nowrap">{usd(p.stake_cents)} <span className="text-muted-foreground">/ {usd(p.fee_cents)}</span></td>
-                <td className="px-3 py-3.5"><StatusBadge status={p.status} />{p.outcome && <div className="mt-1 text-xs text-muted-foreground">{p.outcome}</div>}</td>
-                <td className="px-3 py-3.5 font-mono tabular-nums whitespace-nowrap">{p.payout_cents == null ? "—" : <>{usd(p.payout_cents)}<div className="mt-1 text-xs text-muted-foreground">net {usd(p.payout_cents - p.stake_cents - p.fee_cents)}</div></>}</td>
-                <td className="px-3 py-3.5"><span>{p.tax_category}</span><div className={`mt-1 text-xs ${p.tax_reviewed ? "text-primary" : "text-amber-700 dark:text-amber-400"}`}>{p.tax_reviewed ? "Reviewed" : "Unreviewed"}</div></td>
-                <td className="px-5 py-3.5 whitespace-nowrap">{p.status === "draft" ? <div className="flex items-center gap-3"><button className="font-semibold text-primary underline-offset-4 hover:underline" onClick={() => editPosition(p)}>Edit</button><button disabled={busy} className="font-semibold text-primary underline-offset-4 hover:underline disabled:opacity-50" onClick={() => void postPosition(p.id)}>Post</button></div> : <span className="text-xs text-muted-foreground">—</span>}</td>
-              </tr>)}</tbody>
-            </table>
-          </div>}
+
+        <div className="space-y-4 rounded-lg border bg-card p-4">
+          <h2 className="flex items-center gap-2 font-bold"><ArrowDownToLine className="h-4 w-4" />Tax-preparation export</h2>
+          <p className="text-xs text-muted-foreground">Dated actual transactions and corrections, with gross winnings/losses, fees, proceeds, cost basis and owner-reviewed categories. Sportsbook and prediction-market records stay separate. Not a filed return or definitive determination.</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="text-xs font-medium text-muted-foreground">Tax year<input data-testid="input-ledger-export-year" type="number" min="2000" max="2200" value={exportYear} onChange={e => setExportYear(e.target.value)} className="mt-1 w-full rounded border bg-background px-2 py-2 text-sm text-foreground" /></label>
+            <label className="text-xs font-medium text-muted-foreground">IANA timezone<input data-testid="input-ledger-export-timezone" value={exportTimezone} onChange={e => setExportTimezone(e.target.value)} placeholder="America/New_York" className="mt-1 w-full rounded border bg-background px-2 py-2 text-sm text-foreground" /></label>
+          </div>
+          <p className="text-xs text-muted-foreground">The export states its year, timezone and grouping assumptions. Unknown classifications remain unknown; have a qualified tax professional approve treatment before filing.</p>
+          <div className="flex gap-2"><button data-testid="button-export-ledger-csv" disabled={pending} onClick={() => void downloadExport("csv")} className="rounded border px-3 py-2 text-sm">Download CSV</button><button data-testid="button-export-ledger-xlsx" disabled={pending} onClick={() => void downloadExport("xlsx")} className="rounded bg-primary px-3 py-2 text-sm text-primary-foreground">Download XLSX</button></div>
+        </div>
+
+        <AllocationPanel accounts={accounts} allocations={allocations} setAllocations={setAllocations}
+          pending={pending} result={allocationResult} onCheck={checkAllocation} />
       </section>
 
-      <section className="overflow-hidden rounded-xl border bg-card shadow-sm" aria-labelledby="cash-ledger-heading">
-        <div className="flex items-end justify-between gap-3 border-b px-5 py-4 md:px-6">
-          <div><p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">Immutable history</p><h2 id="cash-ledger-heading" className="mt-1 text-xl font-bold tracking-tight">Append-only cash ledger</h2></div>
-          <span className="hidden items-center gap-1.5 font-mono text-[10px] uppercase tracking-wide text-muted-foreground sm:inline-flex"><LockKeyhole className="h-3.5 w-3.5" />Audit trail</span>
-        </div>
-        {entries.length === 0 ? <EmptyState title="No cash movements yet" body="Posted cash movements and any later corrections will be listed here. Corrections are appended as reversals; original entries remain visible." /> :
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[720px] text-left text-sm">
-              <thead><tr className="border-b bg-muted/35 font-mono text-[10px] uppercase tracking-wider text-muted-foreground"><th className="px-5 py-3">Date</th><th className="px-3 py-3">Account</th><th className="px-3 py-3">Entry</th><th className="px-3 py-3">Amount</th><th className="px-3 py-3">Evidence / correction note</th><th className="px-5 py-3">Audit</th></tr></thead>
-              <tbody>{entries.map((entry) => <tr key={entry.id} className="border-b last:border-0 hover:bg-muted/20" data-testid={`row-entry-${entry.id}`}>
-                <td className="whitespace-nowrap px-5 py-3.5">{new Date(entry.occurred_at).toLocaleString()}</td>
-                <td className="px-3 py-3.5">{entry.account_name}</td>
-                <td className="px-3 py-3.5"><span className="capitalize">{entry.kind.replace(/_/g, " ")}</span>{entry.category && <div className="mt-1 text-xs text-muted-foreground">{entry.category}{entry.category_reviewed ? " · reviewed" : " · unreviewed"}</div>}</td>
-                <td className="px-3 py-3.5 font-mono tabular-nums">{usd(entry.amount_cents)}</td>
-                <td className="max-w-[260px] truncate px-3 py-3.5 text-muted-foreground" title={entry.note || entry.evidence_ref || ""}>{entry.note || entry.evidence_ref || "—"}</td>
-                <td className="px-5 py-3.5 whitespace-nowrap">{entry.reversal_of ? <span className="rounded-full bg-muted px-2 py-1 text-xs text-muted-foreground">Reversal</span> : <button disabled={busy} className="font-semibold text-primary underline-offset-4 hover:underline disabled:opacity-50" onClick={() => void reverseEntry(entry.id)}>Append reversal</button>}</td>
-              </tr>)}</tbody>
-            </table>
-          </div>}
+      <section className="rounded-lg border bg-card p-4">
+        <h2 className="flex items-center gap-2 font-bold"><BookOpenCheck className="h-4 w-4" />Operator checklist</h2>
+        <ol className="mt-3 grid gap-2 text-sm text-muted-foreground md:grid-cols-2">
+          <li>1. Obtain dated statements, actual fill confirmations, settlement notices and fee records.</li>
+          <li>2. Create accounts from explicit balances. Keep the opening unknown if the statement does not establish it.</li>
+          <li>3. Preview each CSV, compare every row against its source statement, then confirm it.</li>
+          <li>4. Reconcile available cash, committed basis, deposits, withdrawals, fills, fees and settlements.</li>
+          <li>5. Retain the source documents and add evidence references to each account and entry.</li>
+          <li>6. Select the reporting year and timezone; review unknown categories with a tax professional.</li>
+          <li>7. Have a qualified tax professional approve treatment and filing before submitting anything.</li>
+        </ol>
       </section>
-      <p className="border-t border-border/70 pt-4 text-xs leading-5 text-muted-foreground">This private ledger is separate from scanner research. No live account connections, wagers, automated fills or tax advice are provided. Manually entered information and settlement evidence are not independently verified.</p>
+
+      <CreateAccountDialog open={accountDialog} onOpenChange={setAccountDialog} />
+      {settingsAccount && <AccountSettingsDialog account={settingsAccount} onClose={() => setSettingsAccount(null)} />}
+      {transaction && <TransactionDialog accounts={accounts} positions={openPositions} initial={transaction.initial}
+        draft={transaction.draft} lockKind={transaction.lockKind} title={transaction.title} onClose={() => setTransaction(null)} />}
     </div>
   );
 }
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return <label className="block text-sm">
-    <span className="mb-1.5 block text-xs font-semibold text-muted-foreground">{label}</span>
-    {cloneElement(children as ReactElement<{ className?: string }>, {
-      className: children && (children as ReactElement<{ className?: string }>).props.className ? (children as ReactElement<{ className?: string }>).props.className : inputStyle,
-    })}
-  </label>;
-}
-
-function PanelTitle({ icon, eyebrow, title, id }: { icon: ReactNode; eyebrow: string; title: string; id?: string }) {
-  return <div className="mb-4 flex items-start gap-3">
-    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/[0.08] text-primary">{icon}</span>
-    <div><p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">{eyebrow}</p><h2 id={id} className="mt-0.5 text-lg font-bold tracking-tight">{title}</h2></div>
-  </div>;
-}
-
-function SectionHeading({ icon, eyebrow, title, id }: { icon: ReactNode; eyebrow: string; title: string; id: string }) {
-  return <div className="flex items-center gap-3">
-    <span className="flex h-9 w-9 items-center justify-center rounded-lg border bg-card text-accent">{icon}</span>
-    <div><p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">{eyebrow}</p><h2 id={id} className="text-lg font-bold">{title}</h2></div>
-  </div>;
-}
-
-function Metric({ icon, label, value, detail, valueClass = "" }: { icon: ReactNode; label: string; value: string; detail: string; valueClass?: string }) {
-  return <article className="relative overflow-hidden rounded-xl border bg-card p-4 md:p-5">
-    <div className="flex items-center justify-between gap-2"><span className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">{label}</span><span className="text-accent">{icon}</span></div>
-    <p className={`mt-3 font-mono text-2xl font-semibold tracking-tight tabular-nums md:text-3xl ${valueClass}`}>{value}</p>
-    <p className="mt-1 text-xs text-muted-foreground">{detail}</p>
-  </article>;
-}
-
-function AccountCard({ account }: { account: LedgerAccount }) {
-  return <article className="rounded-xl border bg-card p-4 md:p-5" data-testid={`account-${account.id}`}>
-    <div className="flex items-start justify-between gap-3">
-      <div><h3 className="font-bold">{account.name}</h3><p className="mt-1 font-mono text-[10px] uppercase tracking-[0.15em] text-muted-foreground">{account.platform} · {account.timezone}</p></div>
-      <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-semibold ${account.cashVerified ? "bg-primary/10 text-primary" : "bg-amber-500/10 text-amber-800 dark:text-amber-300"}`}><span className={`h-1.5 w-1.5 rounded-full ${account.cashVerified ? "bg-primary" : "bg-amber-600"}`} />{account.cashVerified ? "Opening statement checked" : "Opening balance unverified"}</span>
+function AccountPanel({ account, positions, entries, onSettings, onSettle, onReverse, onClassify }: {
+  account: LedgerAccount;
+  positions: LedgerPosition[];
+  entries: LedgerEntry[];
+  onSettings: () => void;
+  onSettle: (position: LedgerPosition) => void;
+  onReverse: (entry: LedgerEntry) => void;
+  onClassify: (entry: LedgerEntry) => void;
+}) {
+  const open = positions.filter(p => p.remainingCents > 0);
+  return <section className="rounded-lg border bg-card p-4" data-testid={`panel-ledger-account-${account.id}`}>
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex items-center gap-2"><WalletCards className="h-5 w-5 text-accent" /><div><h2 className="text-lg font-bold">{account.name}</h2><p className="text-xs text-muted-foreground">{account.platform === "sportsbook" ? "Sportsbook" : "Prediction market"} · Owner-reported · Not provider-verified</p></div></div>
+      <button data-testid={`button-ledger-account-settings-${account.id}`} onClick={onSettings} className="rounded border px-3 py-2 text-xs font-semibold">Statement & sizing limits</button>
     </div>
-    <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 border-t pt-4">
-      <AccountValue label="Recorded cash" value={usd(account.cashBalanceCents)} prominent />
-      <AccountValue label="Available cash" value={usd(account.availableCashCents)} />
-      <AccountValue label="Open committed" value={usd(account.committedCents)} />
-      <AccountValue label="Total recorded funds" value={usd(account.totalRecordedFundsCents)} />
-      <AccountValue label="Open positions" value={String(account.openPositions)} />
-      <AccountValue label="Exposure limit" value={account.exposureLimitCents == null ? "Not set" : usd(account.exposureLimitCents)} />
+    <div className="mt-3 grid grid-cols-3 gap-2 rounded bg-muted/40 p-3 text-xs">
+      <div>Available cash <b className="mt-1 block font-mono">{usd(account.availableCents)}</b></div>
+      <div>Committed basis <b className="mt-1 block font-mono">{usd(account.committedCents)}</b></div>
+      <div>Realized P&amp;L <b className="mt-1 block font-mono">{usd(account.realizedCents, true)}</b></div>
     </div>
-  </article>;
+    {!account.complete && <Notice tone="warn" testid={`status-ledger-account-incomplete-${account.id}`}>
+      Incomplete account record. {account.warnings.join(" ")} A modeled allocation will be blocked until recorded funds and evidence are sufficient.
+    </Notice>}
+    {!!open.length && <div className="mt-4">
+      <h3 className="text-sm font-semibold">Open actual positions</h3>
+      <div className="mt-2 space-y-2">{open.map(position => <div key={position.id} className="flex flex-wrap items-center justify-between gap-2 rounded border p-2 text-sm" data-testid={`row-ledger-position-${position.id}`}>
+        <span className="min-w-0"><b>{position.label}</b>{position.contracts ? ` · ${position.contracts} contracts` : ""}{position.groupId ? ` · hedge ${position.groupId}` : ""}<Tag tone="ink">{position.status}</Tag></span>
+        <span className="font-mono">Basis {usd(position.remainingCents)}</span>
+        <button data-testid={`button-settle-position-${position.id}`} onClick={() => onSettle(position)} className="rounded border px-2.5 py-1.5 text-xs">Record settlement</button>
+      </div>)}</div>
+    </div>}
+    <details className="mt-4">
+      <summary className="cursor-pointer text-sm font-semibold">Actual journal · {entries.length} entries</summary>
+      <div className="mt-2 overflow-x-auto"><table className="w-full min-w-[880px] text-left text-xs">
+        <thead><tr className="border-b text-muted-foreground"><th className="p-2">Occurred</th><th>Entry</th><th>Reference / evidence</th><th>Cash change</th><th>Realized P&amp;L</th><th>Tax category</th><th>Correction</th></tr></thead>
+        <tbody>{entries.map(entry => <tr key={entry.id} className="border-b align-top" data-testid={`row-ledger-entry-${entry.id}`}>
+          <td className="whitespace-nowrap p-2">{when(entry.occurredAt)}</td>
+          <td>{entry.kind}{entry.outcome ? ` · ${entry.outcome}` : ""}<br/>{entry.label}</td>
+          <td>{entry.externalRef || "—"}<br/><span className="text-muted-foreground">{entry.evidence || entry.note || "—"}</span></td>
+          <td className="font-mono">{usd(entry.cashDeltaCents, true)}</td>
+          <td className="font-mono">{usd(entry.realizedCents, true)}</td>
+          <td>{entry.categoryReviewed ? <Tag tone="ok">{entry.category}</Tag> : <Tag tone="warn">Unknown</Tag>}</td>
+          <td><div className="flex flex-wrap gap-1">
+            {!entry.reversalOf && !entry.reversed && <>
+              <button data-testid={`button-review-category-${entry.id}`} onClick={() => onClassify(entry)} className="rounded border px-2 py-1">Review category</button>
+              <button data-testid={`button-reverse-entry-${entry.id}`} onClick={() => onReverse(entry)} className="rounded border px-2 py-1">Reverse</button>
+            </>}
+            {entry.reversalOf && <span>Reversal of {entry.reversalOf.slice(0, 8)}</span>}
+            {entry.reversed && <Tag tone="warn">Reversed</Tag>}
+          </div></td>
+        </tr>)}</tbody>
+      </table>{!entries.length && <p className="py-3 text-xs text-muted-foreground">No posted actual transactions.</p>}</div>
+    </details>
+  </section>;
 }
 
-function AccountValue({ label, value, prominent }: { label: string; value: string; prominent?: boolean }) {
-  return <div><dt className="text-[11px] text-muted-foreground">{label}</dt><dd className={`mt-0.5 font-mono tabular-nums ${prominent ? "text-lg font-semibold text-primary" : "text-sm font-medium"}`}>{value}</dd></div>;
-}
-
-function StatusBadge({ status }: { status: string }) {
-  const style = status === "open" ? "bg-primary/10 text-primary" : status === "draft" ? "bg-amber-500/10 text-amber-800 dark:text-amber-300" : status === "settled" || status === "void" ? "bg-muted text-muted-foreground" : "bg-destructive/10 text-destructive";
-  return <span className={`inline-flex rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide ${style}`}>{status}</span>;
-}
-
-function EmptyState({ title, body }: { title: string; body: string }) {
-  return <div className="flex items-start gap-3 px-5 py-6 md:px-6">
-    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground"><ReceiptText className="h-4 w-4" /></span>
-    <div><h3 className="text-sm font-semibold">{title}</h3><p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">{body}</p></div>
+function ImportPreview({ preview, pending, onConfirm }: { preview: Record<string, unknown>; pending: boolean; onConfirm: () => void }) {
+  const rows = Array.isArray(preview.rows) ? preview.rows as Record<string, unknown>[] : [];
+  const warnings = Array.isArray(preview.warnings) ? preview.warnings.map(String) : [];
+  const confirmed = preview.status === "confirmed";
+  return <div className="mt-3 rounded border bg-muted/30 p-3 text-sm" data-testid="panel-ledger-import-preview">
+    <div className="flex flex-wrap justify-between gap-2"><b>{rows.length} frozen preview rows</b><Tag tone={confirmed ? "ok" : "warn"}>{confirmed ? "Confirmed" : "Not posted"}</Tag></div>
+    <p className="mt-1 text-xs text-muted-foreground">{String(preview.duplicates ?? 0)} existing identical reference(s) detected. Conflicting references stop confirmation.</p>
+    {warnings.map(w => <p key={w} className="mt-1 text-xs text-amber-700">{w}</p>)}
+    <div className="mt-2 max-h-40 overflow-auto font-mono text-xs">{rows.map((row, i) => <div key={i} className="border-t py-1">{i + 1}. {String(row.kind)} · {String(row.externalRef || "no external ref")} · {String(row.amountCents ?? row.proceedsCents ?? "—")} cents</div>)}</div>
+    {!confirmed && <button data-testid="button-confirm-ledger-import" disabled={pending} onClick={onConfirm} className="mt-3 rounded bg-primary px-3 py-2 text-sm text-primary-foreground disabled:opacity-50">Confirm reviewed import</button>}
+    {confirmed && <p className="mt-2 text-xs text-muted-foreground">Import confirmation is recorded. Identical retries do not post transactions twice.</p>}
   </div>;
+}
+
+function AllocationPanel({ accounts, allocations, setAllocations, pending, result, onCheck }: {
+  accounts: LedgerAccount[];
+  allocations: AllocationInput[];
+  setAllocations: (items: AllocationInput[]) => void;
+  pending: boolean;
+  result: Record<string, unknown> | null;
+  onCheck: () => void;
+}) {
+  return <section className="rounded-lg border bg-card p-4">
+    <h2 className="flex items-center gap-2 font-bold"><BadgeCheck className="h-4 w-4" />Modeled allocation check</h2>
+    <p className="mt-1 text-xs text-muted-foreground">Checks recorded available cash, completeness and configured single-position / exposure limits. It does not reserve funds or create a fill.</p>
+    <div className="mt-3 space-y-2">{allocations.map((row, index) => <div key={index} className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
+      <label className="text-xs font-medium text-muted-foreground">Account<select data-testid={`select-modeled-account-${index}`} value={row.accountId} onChange={e => setAllocations(allocations.map((x, i) => i === index ? { ...x, accountId: e.target.value } : x))} className="mt-1 h-9 w-full rounded border bg-background px-2 text-sm text-foreground">
+        <option value="">Choose account</option>{accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+      </select></label>
+      <label className="text-xs font-medium text-muted-foreground">Modeled outlay (USD)<input data-testid={`input-modeled-amount-${index}`} value={row.amount} onChange={e => setAllocations(allocations.map((x, i) => i === index ? { ...x, amount: e.target.value } : x))} inputMode="decimal" placeholder="0.00" className="mt-1 h-9 w-full rounded border bg-background px-2 text-sm text-foreground" /></label>
+      <button type="button" aria-label={`Remove allocation ${index + 1}`} disabled={allocations.length === 1} onClick={() => setAllocations(allocations.filter((_, i) => i !== index))} className="self-end rounded border px-3 py-2 text-xs disabled:opacity-40">Remove</button>
+    </div>)}</div>
+    <div className="mt-3 flex flex-wrap gap-2">
+      <button type="button" data-testid="button-add-modeled-allocation" disabled={allocations.length >= 10} onClick={() => setAllocations([...allocations, { accountId: "", amount: "" }])} className="rounded border px-3 py-2 text-sm">Add account allocation</button>
+      <button type="button" data-testid="button-check-modeled-allocation" disabled={pending || !accounts.length} onClick={onCheck} className="rounded bg-primary px-3 py-2 text-sm text-primary-foreground disabled:opacity-50">Check only</button>
+    </div>
+    {result && <div className={`mt-3 rounded border p-3 text-sm ${result.allowed ? "border-[hsl(var(--fresh)/.35)]" : "border-amber-500/40"}`} data-testid="status-allocation-result">
+      <b>{result.allowed ? "Allowed within recorded funds and limits" : "Blocked by incomplete records, funds or limits"}</b>
+      <ul className="mt-1 list-disc pl-5">{Array.isArray(result.warnings) && result.warnings.map((warning, i) => <li key={i}>{String(warning)}</li>)}</ul>
+    </div>}
+  </section>;
 }

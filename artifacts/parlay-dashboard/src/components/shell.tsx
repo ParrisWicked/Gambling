@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Link, useLocation } from "wouter";
-import { Gauge, ListFilter, History, SlidersHorizontal, RefreshCw, ShieldAlert, AlertTriangle, Scale, Table2, Wallet } from "lucide-react";
+import { Gauge, ListFilter, History, SlidersHorizontal, RefreshCw, ShieldAlert, AlertTriangle, Scale, Table2, Wallet, WalletCards } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useScanner, useRefreshSaved, ago, CopyCommand } from "@/lib/scanner";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -15,6 +15,7 @@ const NAV = [
   { href: "/sheet", label: "Sheet View", icon: Table2 },
   { href: "/positions", label: "Positions", icon: Wallet },
   { href: "/history", label: "History", icon: History },
+  { href: "/positions", label: "Positions & Ledger", icon: WalletCards },
   { href: "/settings", label: "Settings", icon: SlidersHorizontal },
 ];
 
@@ -62,7 +63,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <div className="mx-auto max-w-6xl px-4 py-6 md:px-8 md:py-8">
           <BackupHealthNotice />
           <ManualScan />
-          {q.isLoading ? <LoadingState /> : q.isError ? <ErrorState onRetry={() => q.refetch()} message={(q.error as { message?: string })?.message} /> : children}
+          {loc.startsWith("/positions") ? children : q.isLoading ? <LoadingState /> : q.isError ? <ErrorState onRetry={() => q.refetch()} message={(q.error as { message?: string })?.message} /> : children}
         </div>
       </main>
     </div>

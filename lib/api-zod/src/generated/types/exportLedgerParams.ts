@@ -5,16 +5,18 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { ExportLedgerFormat } from './exportLedgerFormat';
 
-export type ExportPositionsTaxXlsxParams = {
+export type ExportLedgerParams = {
 /**
  * @minimum 2000
- * @maximum 2100
+ * @maximum 2200
  */
 year: number;
 /**
  * @minLength 1
- * @maxLength 80
+ * @maxLength 100
  */
 timezone: string;
+format: ExportLedgerFormat;
 };

@@ -5,33 +5,15 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
-import type { LedgerPositionKind } from './ledgerPositionKind';
-import type { LedgerPositionStatus } from './ledgerPositionStatus';
 
 export interface LedgerPosition {
   id: string;
-  account_id: string;
-  account_name: string;
-  account_platform: string;
-  /** @nullable */
-  group_id?: string | null;
-  kind: LedgerPositionKind;
-  status: LedgerPositionStatus;
-  event: string;
-  market: string;
-  selection: string;
-  /** @nullable */
-  external_ref?: string | null;
-  placed_at: string;
-  stake_cents: number;
-  fee_cents: number;
-  /** @nullable */
-  payout_cents?: number | null;
-  /** @nullable */
-  outcome?: string | null;
-  tax_category: string;
-  tax_reviewed: boolean;
-  /** @nullable */
-  evidence_ref?: string | null;
-  idempotency_key: string;
+  accountId: string;
+  label: string;
+  groupId: string;
+  platform: string;
+  costCents: number;
+  remainingCents: number;
+  contracts: number;
+  status: string;
 }

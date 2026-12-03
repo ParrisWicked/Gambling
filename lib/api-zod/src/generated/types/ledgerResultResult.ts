@@ -6,4 +6,4 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export type LedgerOperationInputData = { [key: string]: unknown };
+export type LedgerResultResult = { [key: string]: unknown };

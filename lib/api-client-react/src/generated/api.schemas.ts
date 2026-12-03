@@ -5,6 +5,139 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export type LedgerCommandAction = typeof LedgerCommandAction[keyof typeof LedgerCommandAction];
+
+
+export const LedgerCommandAction = {
+  account: 'account',
+  account_update: 'account_update',
+  draft_save: 'draft_save',
+  draft_delete: 'draft_delete',
+  draft_post: 'draft_post',
+  post: 'post',
+  reverse: 'reverse',
+  classify: 'classify',
+  import_preview: 'import_preview',
+  import_confirm: 'import_confirm',
+  allocation_check: 'allocation_check',
+} as const;
+
+/**
+ * Action-specific payload documented in LEDGER.md; validated again in Python
+ */
+export type LedgerCommandData = { [key: string]: unknown };
+
+export interface LedgerCommand {
+  action: LedgerCommandAction;
+  /**
+     * @minLength 8
+     * @maxLength 120
+     */
+  idempotencyKey: string;
+  /** Action-specific payload documented in LEDGER.md; validated again in Python */
+  data: LedgerCommandData;
+}
+
+export type LedgerResultResult = { [key: string]: unknown };
+
+export interface LedgerResult {
+  result: LedgerResultResult;
+}
+
+export type LedgerAccountPlatform = typeof LedgerAccountPlatform[keyof typeof LedgerAccountPlatform];
+
+
+export const LedgerAccountPlatform = {
+  sportsbook: 'sportsbook',
+  prediction_market: 'prediction_market',
+} as const;
+
+export type LedgerAccountLimitMode = typeof LedgerAccountLimitMode[keyof typeof LedgerAccountLimitMode];
+
+
+export const LedgerAccountLimitMode = {
+  warn: 'warn',
+  block: 'block',
+} as const;
+
+export interface LedgerAccount {
+  id: string;
+  name: string;
+  platform: LedgerAccountPlatform;
+  openingKnown: boolean;
+  complete: boolean;
+  availableCents: number;
+  committedCents: number;
+  realizedCents: number;
+  /** @nullable */
+  maxPositionCents: number | null;
+  /** @nullable */
+  maxExposureCents: number | null;
+  limitMode: LedgerAccountLimitMode;
+  statementAt: string;
+  evidence: string;
+  warnings: string[];
+}
+
+export interface LedgerEntry {
+  id: string;
+  accountId: string;
+  kind: string;
+  occurredAt: string;
+  recordedAt: string;
+  actor: string;
+  positionId: string;
+  groupId: string;
+  label: string;
+  amountCents: number;
+  feeCents: number;
+  basisCents: number;
+  proceedsCents: number;
+  cashDeltaCents: number;
+  realizedCents: number;
+  grossWinningsCents: number;
+  grossLossesCents: number;
+  principalCents: number;
+  contracts: number;
+  outcome: string;
+  externalRef: string;
+  evidence: string;
+  note: string;
+  category: string;
+  categoryReviewed: boolean;
+  reversalOf: string;
+  reversed: boolean;
+}
+
+export interface LedgerPosition {
+  id: string;
+  accountId: string;
+  label: string;
+  groupId: string;
+  platform: string;
+  costCents: number;
+  remainingCents: number;
+  contracts: number;
+  status: string;
+}
+
+export type LedgerDraftData = { [key: string]: unknown };
+
+export interface LedgerDraft {
+  id: string;
+  version: number;
+  data: LedgerDraftData;
+}
+
+export interface LedgerSnapshot {
+  accounts: LedgerAccount[];
+  entries: LedgerEntry[];
+  positions: LedgerPosition[];
+  drafts: LedgerDraft[];
+  imports: LedgerDraft[];
+  notes: string;
+}
+
 export type BackupHealthState = typeof BackupHealthState[keyof typeof BackupHealthState];
 
 
@@ -34,133 +167,6 @@ export interface BackupHealth {
   nextExpectedAt: string | null;
   overdue: boolean;
 }
-
-export type LedgerAccountPlatform = typeof LedgerAccountPlatform[keyof typeof LedgerAccountPlatform];
-
-
-export const LedgerAccountPlatform = {
-  sportsbook: 'sportsbook',
-  exchange: 'exchange',
-  cash: 'cash',
-} as const;
-
-export interface LedgerAccount {
-  id: string;
-  name: string;
-  platform: LedgerAccountPlatform;
-  openingBalanceCents: number;
-  cashBalanceCents: number;
-  availableCashCents: number;
-  committedCents: number;
-  totalRecordedFundsCents: number;
-  cashVerified: boolean;
-  /** @nullable */
-  exposureLimitCents: number | null;
-  timezone: string;
-  openPositions: number;
-}
-
-export type LedgerPositionKind = typeof LedgerPositionKind[keyof typeof LedgerPositionKind];
-
-
-export const LedgerPositionKind = {
-  sportsbook_bet: 'sportsbook_bet',
-  kalshi_fill: 'kalshi_fill',
-} as const;
-
-export type LedgerPositionStatus = typeof LedgerPositionStatus[keyof typeof LedgerPositionStatus];
-
-
-export const LedgerPositionStatus = {
-  draft: 'draft',
-  open: 'open',
-  settled: 'settled',
-  void: 'void',
-  reversed: 'reversed',
-} as const;
-
-export interface LedgerPosition {
-  id: string;
-  account_id: string;
-  account_name: string;
-  account_platform: string;
-  /** @nullable */
-  group_id?: string | null;
-  kind: LedgerPositionKind;
-  status: LedgerPositionStatus;
-  event: string;
-  market: string;
-  selection: string;
-  /** @nullable */
-  external_ref?: string | null;
-  placed_at: string;
-  stake_cents: number;
-  fee_cents: number;
-  /** @nullable */
-  payout_cents?: number | null;
-  /** @nullable */
-  outcome?: string | null;
-  tax_category: string;
-  tax_reviewed: boolean;
-  /** @nullable */
-  evidence_ref?: string | null;
-  idempotency_key: string;
-}
-
-export interface LedgerEntry {
-  id: string;
-  account_id: string;
-  account_name: string;
-  account_platform: string;
-  kind: string;
-  amount_cents: number;
-  /** @nullable */
-  position_id?: string | null;
-  occurred_at: string;
-  note: string;
-  category: string;
-  category_reviewed: boolean;
-  /** @nullable */
-  evidence_ref?: string | null;
-  /** @nullable */
-  reversal_of?: string | null;
-  idempotency_key: string;
-}
-
-export interface LedgerSnapshot {
-  accounts: LedgerAccount[];
-  positions: LedgerPosition[];
-  entries: LedgerEntry[];
-  warnings: string[];
-  generatedAt: string;
-  notice: string;
-}
-
-export type LedgerOperationInputOperation = typeof LedgerOperationInputOperation[keyof typeof LedgerOperationInputOperation];
-
-
-export const LedgerOperationInputOperation = {
-  account: 'account',
-  position: 'position',
-  'edit-draft': 'edit-draft',
-  post: 'post',
-  settle: 'settle',
-  'cash-entry': 'cash-entry',
-  reverse: 'reverse',
-  'import-preview': 'import-preview',
-  'import-confirm': 'import-confirm',
-  export: 'export',
-  refresh: 'refresh',
-} as const;
-
-export type LedgerOperationInputData = { [key: string]: unknown };
-
-export interface LedgerOperationInput {
-  operation: LedgerOperationInputOperation;
-  data: LedgerOperationInputData;
-}
-
-export interface LedgerOperationResult { [key: string]: unknown }
 
 export interface ManualScanInput {
   requestId: string;
@@ -690,6 +696,28 @@ export interface HealthStatus {
   status: string;
 }
 
+export type ExportLedgerParams = {
+/**
+ * @minimum 2000
+ * @maximum 2200
+ */
+year: number;
+/**
+ * @minLength 1
+ * @maxLength 100
+ */
+timezone: string;
+format: ExportLedgerFormat;
+};
+
+export type ExportLedgerFormat = typeof ExportLedgerFormat[keyof typeof ExportLedgerFormat];
+
+
+export const ExportLedgerFormat = {
+  csv: 'csv',
+  xlsx: 'xlsx',
+} as const;
+
 export type GetComparisonSheetParams = {
 /**
  * @minLength 1
@@ -712,18 +740,5 @@ export type ExportComparisonCsvParams = {
  * @maxLength 200
  */
 eventId?: string;
-};
-
-export type ExportPositionsTaxXlsxParams = {
-/**
- * @minimum 2000
- * @maximum 2100
- */
-year: number;
-/**
- * @minLength 1
- * @maxLength 80
- */
-timezone: string;
 };
 
