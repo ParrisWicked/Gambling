@@ -54,3 +54,5 @@ Thumbs.db
 .cache/
 .local/
 **/__pycache__/
+*.notifications.json
+*.notifications.json.lock
