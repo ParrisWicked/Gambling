@@ -169,14 +169,15 @@ def init_db(db_path: str, *, allow_create: bool = True) -> sqlite3.Connection:
         except (TypeError, ValueError) as exc:
             raise RuntimeError("Database schema version is invalid.") from exc
 
+        # A previous positions-ledger build used schema 9's normalized tables.
+        # Keep its financial history untouched; do not confuse it with this
+        # app's schema 9 promotion migration when upgrading to version 10.
+        if current_version == 9 and is_supported_v9_store(conn):
+            validate_store(conn)
+            conn.commit()
+            return conn
+
         if current_version > SCHEMA_VERSION:
-            # A previous positions-ledger build used schema 9's normalized
-            # tables. The scanner can safely use its core/spending tables, but
-            # must not rewrite or reinterpret that financial history.
-            if current_version == 9 and is_supported_v9_store(conn):
-                validate_store(conn)
-                conn.commit()
-                return conn
             raise RuntimeError(
                 f"Database schema version {current_version} is newer than "
                 f"this scanner supports ({SCHEMA_VERSION})."
@@ -332,6 +333,12 @@ def init_db(db_path: str, *, allow_create: bool = True) -> sqlite3.Connection:
             else:
                 from ledger_schema import migrate_ledger
             migrate_ledger(conn)
+        if current_version < 10:
+            if __package__:
+                from .promotion_schema import migrate_tables
+            else:
+                from promotion_schema import migrate_tables
+            migrate_tables(conn)
         conn.execute(
             """
             INSERT INTO schema_meta (key, value)

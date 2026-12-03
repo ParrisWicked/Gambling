@@ -12,6 +12,7 @@ import SettingsPage from '@/pages/settings';
 import Hedges from '@/pages/hedges';
 import SheetPage from '@/pages/sheet';
 import PositionsPage from '@/pages/positions';
+import PromotionsPage from '@/pages/promotions';
 import { AuthProvider, AuthCacheBoundary, PrivateDashboard, Landing, SignInPage, SignUpPage } from '@/components/auth';
 import {
   Route,
@@ -34,6 +35,7 @@ function Router() {
         <Route path="/hedges" component={Hedges} />
         <Route path="/sheet" component={SheetPage} />
         <Route path="/positions" component={PositionsPage} />
+        <Route path="/promotions" component={PromotionsPage} />
         <Route path="/history" component={HistoryPage} />
         <Route path="/positions" component={PositionsPage} />
         <Route path="/settings" component={SettingsPage} />

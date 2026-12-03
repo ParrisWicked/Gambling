@@ -15,7 +15,8 @@ from pathlib import Path
 
 from .arb_alert_bot import init_db, runtime_path
 from .store import (
-    RECOVERY_WINDOW, SCHEMA_VERSION, connect_store, lease, recovery_hold, validate_store,
+    RECOVERY_WINDOW, SCHEMA_VERSION, connect_store, is_supported_v9_store, lease,
+    recovery_hold, validate_store,
 )
 
 MANIFEST_KEY = "backup_manifest"
@@ -151,6 +152,7 @@ def restore(database, source, *, offline=False, accept_snapshot_history=False):
             staged.execute("PRAGMA journal_mode=DELETE")
             verify(staged)  # Verify the exact copy to be installed, not just the source.
             version = int(staged.execute("SELECT value FROM schema_meta WHERE key='schema_version'").fetchone()[0])
+            legacy_v9 = version == 9 and is_supported_v9_store(staged)
             if version == 4:
                 from .sheet_snapshots import migrate_table
                 migrate_table(staged)
@@ -165,7 +167,10 @@ def restore(database, source, *, offline=False, accept_snapshot_history=False):
             if version < 8:
                 from .ledger_schema import migrate_ledger
                 migrate_ledger(staged)
-            if version < SCHEMA_VERSION:
+            if version < 10 and not legacy_v9:
+                from .promotion_schema import migrate_tables
+                migrate_tables(staged)
+            if version < SCHEMA_VERSION and not legacy_v9:
                 staged.execute("UPDATE schema_meta SET value=? WHERE key='schema_version'", (str(SCHEMA_VERSION),))
             hold_until = max(time.time() + RECOVERY_WINDOW, recovery_hold(staged))
             staged.execute("DELETE FROM schema_meta WHERE key=?", (MANIFEST_KEY,))

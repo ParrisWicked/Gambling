@@ -26,4 +26,8 @@ export interface ProviderBudget {
   tokensLimit: number;
   tokensUsed: number;
   tokensReserved: number;
+  estimatedCostPerCallMicros?: number;
+  estimatedCostLimitMicros?: number;
+  estimatedCostUsedMicros?: number;
+  estimatedCostReservedMicros?: number;
 }

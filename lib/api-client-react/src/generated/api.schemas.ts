@@ -246,6 +246,10 @@ export interface ProviderBudget {
   tokensLimit: number;
   tokensUsed: number;
   tokensReserved: number;
+  estimatedCostPerCallMicros?: number;
+  estimatedCostLimitMicros?: number;
+  estimatedCostUsedMicros?: number;
+  estimatedCostReservedMicros?: number;
 }
 
 /**
@@ -690,6 +694,236 @@ export interface ComparisonSheet {
   rows: ComparisonSheetRow[];
   alertHistory: SheetValues[];
   scans: SheetValues[];
+}
+
+export interface PromotionEvidence {
+  /** @maxLength 800 */
+  quote: string;
+  /** @minimum 0 */
+  start: number;
+  /** @minimum 1 */
+  end: number;
+}
+
+/**
+ * @nullable
+ */
+export type PromotionPayloadPromotionType = typeof PromotionPayloadPromotionType[keyof typeof PromotionPayloadPromotionType] | null;
+
+
+export const PromotionPayloadPromotionType = {
+  risk_free_bet: 'risk_free_bet',
+  bonus_bet: 'bonus_bet',
+  deposit_match: 'deposit_match',
+  odds_boost: 'odds_boost',
+  other: 'other',
+} as const;
+
+/**
+ * @nullable
+ */
+export type PromotionPayloadStakeReturn = typeof PromotionPayloadStakeReturn[keyof typeof PromotionPayloadStakeReturn] | null;
+
+
+export const PromotionPayloadStakeReturn = {
+  returned: 'returned',
+  not_returned: 'not_returned',
+} as const;
+
+/**
+ * @nullable
+ */
+export type PromotionPayloadOptIn = typeof PromotionPayloadOptIn[keyof typeof PromotionPayloadOptIn] | null;
+
+
+export const PromotionPayloadOptIn = {
+  required: 'required',
+  not_required: 'not_required',
+} as const;
+
+export type PromotionPayloadEvidence = {[key: string]: PromotionEvidence | null};
+
+export interface PromotionContradiction {
+  /** @maxLength 500 */
+  description: string;
+  /**
+     * @minItems 2
+     * @maxItems 4
+     */
+  sourceEvidence: PromotionEvidence[];
+}
+
+export interface PromotionPayload {
+  /** @nullable */
+  promotionType: PromotionPayloadPromotionType;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  amountCents: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  qualifyingDepositCents: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  qualifyingStakeCents: number | null;
+  /**
+     * @minimum -100000
+     * @maximum 100000
+     * @nullable
+     */
+  minimumOddsAmerican: number | null;
+  /** @nullable */
+  stakeReturn: PromotionPayloadStakeReturn;
+  /** @nullable */
+  optIn: PromotionPayloadOptIn;
+  /**
+     * @maxLength 1500
+     * @nullable
+     */
+  deadline: string | null;
+  /**
+     * @maxLength 1500
+     * @nullable
+     */
+  wageringRequirement: string | null;
+  /**
+     * @maxLength 1500
+     * @nullable
+     */
+  exclusions: string | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  applicableCapCents: number | null;
+  /**
+     * @maxLength 1500
+     * @nullable
+     */
+  capNotes: string | null;
+  evidence: PromotionPayloadEvidence;
+  /** @maxItems 30 */
+  contradictions: PromotionContradiction[];
+}
+
+export interface PromotionInput {
+  /** @maxLength 20000 */
+  sourceText: string;
+}
+
+export interface PromotionUpdate {
+  /** @minimum 1 */
+  version: number;
+  /** @maxLength 20000 */
+  sourceText: string;
+  payload: PromotionPayload;
+}
+
+export interface PromotionExtractionInput {
+  /** @minimum 1 */
+  version: number;
+  requestId: string;
+  confirmAiUse: true;
+}
+
+export type PromotionReviewInputDecision = typeof PromotionReviewInputDecision[keyof typeof PromotionReviewInputDecision];
+
+
+export const PromotionReviewInputDecision = {
+  approve: 'approve',
+  reject: 'reject',
+  archive: 'archive',
+} as const;
+
+export interface PromotionReviewInput {
+  /** @minimum 1 */
+  version: number;
+  decision: PromotionReviewInputDecision;
+}
+
+export interface PromotionCalculationParameters {
+  /**
+     * @minimum -100000
+     * @maximum 100000
+     */
+  sportsbookOddsAmerican: number;
+  /** @minimum 1 */
+  comparisonId?: number;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  ledgerAccountId?: string;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  capitalBudgetCents?: number | null;
+}
+
+export interface PromotionCalculationInput {
+  /** @minimum 1 */
+  version: number;
+  inputs: PromotionCalculationParameters;
+}
+
+export type PromotionReviewDecision = typeof PromotionReviewDecision[keyof typeof PromotionReviewDecision];
+
+
+export const PromotionReviewDecision = {
+  approve: 'approve',
+  reject: 'reject',
+  archive: 'archive',
+} as const;
+
+export interface PromotionReview {
+  id: string;
+  version: number;
+  decision: PromotionReviewDecision;
+  payload: PromotionPayload;
+  reviewer: string;
+  reviewedAt: string;
+}
+
+export type PromotionCalculationResult = { [key: string]: unknown };
+
+export interface PromotionCalculation {
+  inputs: PromotionCalculationParameters;
+  result: PromotionCalculationResult;
+  calculatedAt: string;
+}
+
+export type PromotionRecordStatus = typeof PromotionRecordStatus[keyof typeof PromotionRecordStatus];
+
+
+export const PromotionRecordStatus = {
+  draft: 'draft',
+  approved: 'approved',
+  rejected: 'rejected',
+  archived: 'archived',
+} as const;
+
+export interface PromotionRecord {
+  id: string;
+  version: number;
+  /** @maxLength 20000 */
+  sourceText: string;
+  payload: PromotionPayload;
+  status: PromotionRecordStatus;
+  createdAt: string;
+  updatedAt: string;
+  reviews: PromotionReview[];
+  calculation: PromotionCalculation | null;
+}
+
+export interface PromotionCollection {
+  promotions: PromotionRecord[];
+  budget: BudgetStatus;
 }
 
 export interface HealthStatus {

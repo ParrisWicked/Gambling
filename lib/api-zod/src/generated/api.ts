@@ -102,6 +102,1175 @@ export const CommandLedgerResponse = zod.object({
 
 
 /**
+ * @summary Read owner promotion drafts, reviews, estimates and shared provider limits
+ */
+export const getPromotionsResponsePromotionsItemSourceTextMax = 20000;
+
+export const getPromotionsResponsePromotionsItemPayloadAmountCentsMin = 0;
+
+export const getPromotionsResponsePromotionsItemPayloadQualifyingDepositCentsMin = 0;
+
+export const getPromotionsResponsePromotionsItemPayloadQualifyingStakeCentsMin = 0;
+
+export const getPromotionsResponsePromotionsItemPayloadMinimumOddsAmericanMin = -100000;
+export const getPromotionsResponsePromotionsItemPayloadMinimumOddsAmericanMax = 100000;
+
+export const getPromotionsResponsePromotionsItemPayloadDeadlineMax = 1500;
+
+export const getPromotionsResponsePromotionsItemPayloadWageringRequirementMax = 1500;
+
+export const getPromotionsResponsePromotionsItemPayloadExclusionsMax = 1500;
+
+export const getPromotionsResponsePromotionsItemPayloadApplicableCapCentsMin = 0;
+
+export const getPromotionsResponsePromotionsItemPayloadCapNotesMax = 1500;
+
+export const getPromotionsResponsePromotionsItemPayloadEvidenceOneQuoteMax = 800;
+
+export const getPromotionsResponsePromotionsItemPayloadEvidenceOneStartMin = 0;
+
+
+export const getPromotionsResponsePromotionsItemPayloadContradictionsItemDescriptionMax = 500;
+
+export const getPromotionsResponsePromotionsItemPayloadContradictionsItemSourceEvidenceItemQuoteMax = 800;
+
+export const getPromotionsResponsePromotionsItemPayloadContradictionsItemSourceEvidenceItemStartMin = 0;
+
+
+export const getPromotionsResponsePromotionsItemPayloadContradictionsItemSourceEvidenceMin = 2;
+export const getPromotionsResponsePromotionsItemPayloadContradictionsItemSourceEvidenceMax = 4;
+
+export const getPromotionsResponsePromotionsItemPayloadContradictionsMax = 30;
+
+export const getPromotionsResponsePromotionsItemReviewsItemPayloadAmountCentsMin = 0;
+
+export const getPromotionsResponsePromotionsItemReviewsItemPayloadQualifyingDepositCentsMin = 0;
+
+export const getPromotionsResponsePromotionsItemReviewsItemPayloadQualifyingStakeCentsMin = 0;
+
+export const getPromotionsResponsePromotionsItemReviewsItemPayloadMinimumOddsAmericanMin = -100000;
+export const getPromotionsResponsePromotionsItemReviewsItemPayloadMinimumOddsAmericanMax = 100000;
+
+export const getPromotionsResponsePromotionsItemReviewsItemPayloadDeadlineMax = 1500;
+
+export const getPromotionsResponsePromotionsItemReviewsItemPayloadWageringRequirementMax = 1500;
+
+export const getPromotionsResponsePromotionsItemReviewsItemPayloadExclusionsMax = 1500;
+
+export const getPromotionsResponsePromotionsItemReviewsItemPayloadApplicableCapCentsMin = 0;
+
+export const getPromotionsResponsePromotionsItemReviewsItemPayloadCapNotesMax = 1500;
+
+export const getPromotionsResponsePromotionsItemReviewsItemPayloadEvidenceOneQuoteMax = 800;
+
+export const getPromotionsResponsePromotionsItemReviewsItemPayloadEvidenceOneStartMin = 0;
+
+
+export const getPromotionsResponsePromotionsItemReviewsItemPayloadContradictionsItemDescriptionMax = 500;
+
+export const getPromotionsResponsePromotionsItemReviewsItemPayloadContradictionsItemSourceEvidenceItemQuoteMax = 800;
+
+export const getPromotionsResponsePromotionsItemReviewsItemPayloadContradictionsItemSourceEvidenceItemStartMin = 0;
+
+
+export const getPromotionsResponsePromotionsItemReviewsItemPayloadContradictionsItemSourceEvidenceMin = 2;
+export const getPromotionsResponsePromotionsItemReviewsItemPayloadContradictionsItemSourceEvidenceMax = 4;
+
+export const getPromotionsResponsePromotionsItemReviewsItemPayloadContradictionsMax = 30;
+
+export const getPromotionsResponsePromotionsItemCalculationOneInputsSportsbookOddsAmericanMin = -100000;
+export const getPromotionsResponsePromotionsItemCalculationOneInputsSportsbookOddsAmericanMax = 100000;
+
+
+export const getPromotionsResponsePromotionsItemCalculationOneInputsLedgerAccountIdMax = 120;
+
+
+
+
+export const GetPromotionsResponse = zod.object({
+  "promotions": zod.array(zod.object({
+  "id": zod.uuid(),
+  "version": zod.int(),
+  "sourceText": zod.string().max(getPromotionsResponsePromotionsItemSourceTextMax),
+  "payload": zod.object({
+  "promotionType": zod.union([zod.literal('risk_free_bet'),zod.literal('bonus_bet'),zod.literal('deposit_match'),zod.literal('odds_boost'),zod.literal('other'),zod.literal(null)]).nullable(),
+  "amountCents": zod.int().min(getPromotionsResponsePromotionsItemPayloadAmountCentsMin).nullable(),
+  "qualifyingDepositCents": zod.int().min(getPromotionsResponsePromotionsItemPayloadQualifyingDepositCentsMin).nullable(),
+  "qualifyingStakeCents": zod.int().min(getPromotionsResponsePromotionsItemPayloadQualifyingStakeCentsMin).nullable(),
+  "minimumOddsAmerican": zod.int().min(getPromotionsResponsePromotionsItemPayloadMinimumOddsAmericanMin).max(getPromotionsResponsePromotionsItemPayloadMinimumOddsAmericanMax).nullable(),
+  "stakeReturn": zod.union([zod.literal('returned'),zod.literal('not_returned'),zod.literal(null)]).nullable(),
+  "optIn": zod.union([zod.literal('required'),zod.literal('not_required'),zod.literal(null)]).nullable(),
+  "deadline": zod.string().max(getPromotionsResponsePromotionsItemPayloadDeadlineMax).nullable(),
+  "wageringRequirement": zod.string().max(getPromotionsResponsePromotionsItemPayloadWageringRequirementMax).nullable(),
+  "exclusions": zod.string().max(getPromotionsResponsePromotionsItemPayloadExclusionsMax).nullable(),
+  "applicableCapCents": zod.int().min(getPromotionsResponsePromotionsItemPayloadApplicableCapCentsMin).nullable(),
+  "capNotes": zod.string().max(getPromotionsResponsePromotionsItemPayloadCapNotesMax).nullable(),
+  "evidence": zod.record(zod.string(), zod.union([zod.object({
+  "quote": zod.string().max(getPromotionsResponsePromotionsItemPayloadEvidenceOneQuoteMax),
+  "start": zod.int().min(getPromotionsResponsePromotionsItemPayloadEvidenceOneStartMin),
+  "end": zod.int().min(1)
+}),zod.null()])),
+  "contradictions": zod.array(zod.object({
+  "description": zod.string().max(getPromotionsResponsePromotionsItemPayloadContradictionsItemDescriptionMax),
+  "sourceEvidence": zod.array(zod.object({
+  "quote": zod.string().max(getPromotionsResponsePromotionsItemPayloadContradictionsItemSourceEvidenceItemQuoteMax),
+  "start": zod.int().min(getPromotionsResponsePromotionsItemPayloadContradictionsItemSourceEvidenceItemStartMin),
+  "end": zod.int().min(1)
+})).min(getPromotionsResponsePromotionsItemPayloadContradictionsItemSourceEvidenceMin).max(getPromotionsResponsePromotionsItemPayloadContradictionsItemSourceEvidenceMax)
+})).max(getPromotionsResponsePromotionsItemPayloadContradictionsMax)
+}),
+  "status": zod.enum(['draft', 'approved', 'rejected', 'archived']),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date(),
+  "reviews": zod.array(zod.object({
+  "id": zod.uuid(),
+  "version": zod.int(),
+  "decision": zod.enum(['approve', 'reject', 'archive']),
+  "payload": zod.object({
+  "promotionType": zod.union([zod.literal('risk_free_bet'),zod.literal('bonus_bet'),zod.literal('deposit_match'),zod.literal('odds_boost'),zod.literal('other'),zod.literal(null)]).nullable(),
+  "amountCents": zod.int().min(getPromotionsResponsePromotionsItemReviewsItemPayloadAmountCentsMin).nullable(),
+  "qualifyingDepositCents": zod.int().min(getPromotionsResponsePromotionsItemReviewsItemPayloadQualifyingDepositCentsMin).nullable(),
+  "qualifyingStakeCents": zod.int().min(getPromotionsResponsePromotionsItemReviewsItemPayloadQualifyingStakeCentsMin).nullable(),
+  "minimumOddsAmerican": zod.int().min(getPromotionsResponsePromotionsItemReviewsItemPayloadMinimumOddsAmericanMin).max(getPromotionsResponsePromotionsItemReviewsItemPayloadMinimumOddsAmericanMax).nullable(),
+  "stakeReturn": zod.union([zod.literal('returned'),zod.literal('not_returned'),zod.literal(null)]).nullable(),
+  "optIn": zod.union([zod.literal('required'),zod.literal('not_required'),zod.literal(null)]).nullable(),
+  "deadline": zod.string().max(getPromotionsResponsePromotionsItemReviewsItemPayloadDeadlineMax).nullable(),
+  "wageringRequirement": zod.string().max(getPromotionsResponsePromotionsItemReviewsItemPayloadWageringRequirementMax).nullable(),
+  "exclusions": zod.string().max(getPromotionsResponsePromotionsItemReviewsItemPayloadExclusionsMax).nullable(),
+  "applicableCapCents": zod.int().min(getPromotionsResponsePromotionsItemReviewsItemPayloadApplicableCapCentsMin).nullable(),
+  "capNotes": zod.string().max(getPromotionsResponsePromotionsItemReviewsItemPayloadCapNotesMax).nullable(),
+  "evidence": zod.record(zod.string(), zod.union([zod.object({
+  "quote": zod.string().max(getPromotionsResponsePromotionsItemReviewsItemPayloadEvidenceOneQuoteMax),
+  "start": zod.int().min(getPromotionsResponsePromotionsItemReviewsItemPayloadEvidenceOneStartMin),
+  "end": zod.int().min(1)
+}),zod.null()])),
+  "contradictions": zod.array(zod.object({
+  "description": zod.string().max(getPromotionsResponsePromotionsItemReviewsItemPayloadContradictionsItemDescriptionMax),
+  "sourceEvidence": zod.array(zod.object({
+  "quote": zod.string().max(getPromotionsResponsePromotionsItemReviewsItemPayloadContradictionsItemSourceEvidenceItemQuoteMax),
+  "start": zod.int().min(getPromotionsResponsePromotionsItemReviewsItemPayloadContradictionsItemSourceEvidenceItemStartMin),
+  "end": zod.int().min(1)
+})).min(getPromotionsResponsePromotionsItemReviewsItemPayloadContradictionsItemSourceEvidenceMin).max(getPromotionsResponsePromotionsItemReviewsItemPayloadContradictionsItemSourceEvidenceMax)
+})).max(getPromotionsResponsePromotionsItemReviewsItemPayloadContradictionsMax)
+}),
+  "reviewer": zod.string(),
+  "reviewedAt": zod.coerce.date()
+})),
+  "calculation": zod.union([zod.object({
+  "inputs": zod.object({
+  "sportsbookOddsAmerican": zod.int().min(getPromotionsResponsePromotionsItemCalculationOneInputsSportsbookOddsAmericanMin).max(getPromotionsResponsePromotionsItemCalculationOneInputsSportsbookOddsAmericanMax),
+  "comparisonId": zod.int().min(1).optional(),
+  "ledgerAccountId": zod.string().min(1).max(getPromotionsResponsePromotionsItemCalculationOneInputsLedgerAccountIdMax).optional(),
+  "capitalBudgetCents": zod.int().min(1).nullish()
+}),
+  "result": zod.record(zod.string(), zod.unknown()),
+  "calculatedAt": zod.coerce.date()
+}),zod.null()])
+})),
+  "budget": zod.object({
+  "blocked": zod.boolean(),
+  "message": zod.string(),
+  "cooldownSeconds": zod.int(),
+  "dailyLimit": zod.int(),
+  "scansRemaining": zod.int(),
+  "nextAllowedAt": zod.string().nullable(),
+  "recoveryHoldUntil": zod.string().nullable(),
+  "providers": zod.array(zod.object({
+  "provider": zod.enum(['parlay', 'gemini']),
+  "enabled": zod.boolean(),
+  "month": zod.string(),
+  "state": zod.enum(['ready', 'reconcile', 'uncertain', 'limit', 'disabled']),
+  "blocked": zod.boolean(),
+  "message": zod.string(),
+  "reconciledAt": zod.string().nullable(),
+  "requestsLimit": zod.int(),
+  "requestsUsed": zod.int(),
+  "requestsReserved": zod.int(),
+  "creditsLimit": zod.int(),
+  "creditsUsed": zod.int(),
+  "creditsReserved": zod.int(),
+  "tokensLimit": zod.int(),
+  "tokensUsed": zod.int(),
+  "tokensReserved": zod.int(),
+  "estimatedCostPerCallMicros": zod.int().optional(),
+  "estimatedCostLimitMicros": zod.int().optional(),
+  "estimatedCostUsedMicros": zod.int().optional(),
+  "estimatedCostReservedMicros": zod.int().optional()
+}))
+}).describe('Locally recorded spending allowances shared by every scan entry point. Not a provider invoice cap; spending outside this scanner is not counted.')
+})
+
+
+/**
+ * @summary Save original promotion terms as a manual draft
+ */
+export const createPromotionBodySourceTextMax = 20000;
+
+
+
+export const CreatePromotionBody = zod.object({
+  "sourceText": zod.string().max(createPromotionBodySourceTextMax)
+})
+
+export const createPromotionResponseSourceTextMax = 20000;
+
+export const createPromotionResponsePayloadAmountCentsMin = 0;
+
+export const createPromotionResponsePayloadQualifyingDepositCentsMin = 0;
+
+export const createPromotionResponsePayloadQualifyingStakeCentsMin = 0;
+
+export const createPromotionResponsePayloadMinimumOddsAmericanMin = -100000;
+export const createPromotionResponsePayloadMinimumOddsAmericanMax = 100000;
+
+export const createPromotionResponsePayloadDeadlineMax = 1500;
+
+export const createPromotionResponsePayloadWageringRequirementMax = 1500;
+
+export const createPromotionResponsePayloadExclusionsMax = 1500;
+
+export const createPromotionResponsePayloadApplicableCapCentsMin = 0;
+
+export const createPromotionResponsePayloadCapNotesMax = 1500;
+
+export const createPromotionResponsePayloadEvidenceOneQuoteMax = 800;
+
+export const createPromotionResponsePayloadEvidenceOneStartMin = 0;
+
+
+export const createPromotionResponsePayloadContradictionsItemDescriptionMax = 500;
+
+export const createPromotionResponsePayloadContradictionsItemSourceEvidenceItemQuoteMax = 800;
+
+export const createPromotionResponsePayloadContradictionsItemSourceEvidenceItemStartMin = 0;
+
+
+export const createPromotionResponsePayloadContradictionsItemSourceEvidenceMin = 2;
+export const createPromotionResponsePayloadContradictionsItemSourceEvidenceMax = 4;
+
+export const createPromotionResponsePayloadContradictionsMax = 30;
+
+export const createPromotionResponseReviewsItemPayloadAmountCentsMin = 0;
+
+export const createPromotionResponseReviewsItemPayloadQualifyingDepositCentsMin = 0;
+
+export const createPromotionResponseReviewsItemPayloadQualifyingStakeCentsMin = 0;
+
+export const createPromotionResponseReviewsItemPayloadMinimumOddsAmericanMin = -100000;
+export const createPromotionResponseReviewsItemPayloadMinimumOddsAmericanMax = 100000;
+
+export const createPromotionResponseReviewsItemPayloadDeadlineMax = 1500;
+
+export const createPromotionResponseReviewsItemPayloadWageringRequirementMax = 1500;
+
+export const createPromotionResponseReviewsItemPayloadExclusionsMax = 1500;
+
+export const createPromotionResponseReviewsItemPayloadApplicableCapCentsMin = 0;
+
+export const createPromotionResponseReviewsItemPayloadCapNotesMax = 1500;
+
+export const createPromotionResponseReviewsItemPayloadEvidenceOneQuoteMax = 800;
+
+export const createPromotionResponseReviewsItemPayloadEvidenceOneStartMin = 0;
+
+
+export const createPromotionResponseReviewsItemPayloadContradictionsItemDescriptionMax = 500;
+
+export const createPromotionResponseReviewsItemPayloadContradictionsItemSourceEvidenceItemQuoteMax = 800;
+
+export const createPromotionResponseReviewsItemPayloadContradictionsItemSourceEvidenceItemStartMin = 0;
+
+
+export const createPromotionResponseReviewsItemPayloadContradictionsItemSourceEvidenceMin = 2;
+export const createPromotionResponseReviewsItemPayloadContradictionsItemSourceEvidenceMax = 4;
+
+export const createPromotionResponseReviewsItemPayloadContradictionsMax = 30;
+
+export const createPromotionResponseCalculationOneInputsSportsbookOddsAmericanMin = -100000;
+export const createPromotionResponseCalculationOneInputsSportsbookOddsAmericanMax = 100000;
+
+
+export const createPromotionResponseCalculationOneInputsLedgerAccountIdMax = 120;
+
+
+
+
+export const CreatePromotionResponse = zod.object({
+  "id": zod.uuid(),
+  "version": zod.int(),
+  "sourceText": zod.string().max(createPromotionResponseSourceTextMax),
+  "payload": zod.object({
+  "promotionType": zod.union([zod.literal('risk_free_bet'),zod.literal('bonus_bet'),zod.literal('deposit_match'),zod.literal('odds_boost'),zod.literal('other'),zod.literal(null)]).nullable(),
+  "amountCents": zod.int().min(createPromotionResponsePayloadAmountCentsMin).nullable(),
+  "qualifyingDepositCents": zod.int().min(createPromotionResponsePayloadQualifyingDepositCentsMin).nullable(),
+  "qualifyingStakeCents": zod.int().min(createPromotionResponsePayloadQualifyingStakeCentsMin).nullable(),
+  "minimumOddsAmerican": zod.int().min(createPromotionResponsePayloadMinimumOddsAmericanMin).max(createPromotionResponsePayloadMinimumOddsAmericanMax).nullable(),
+  "stakeReturn": zod.union([zod.literal('returned'),zod.literal('not_returned'),zod.literal(null)]).nullable(),
+  "optIn": zod.union([zod.literal('required'),zod.literal('not_required'),zod.literal(null)]).nullable(),
+  "deadline": zod.string().max(createPromotionResponsePayloadDeadlineMax).nullable(),
+  "wageringRequirement": zod.string().max(createPromotionResponsePayloadWageringRequirementMax).nullable(),
+  "exclusions": zod.string().max(createPromotionResponsePayloadExclusionsMax).nullable(),
+  "applicableCapCents": zod.int().min(createPromotionResponsePayloadApplicableCapCentsMin).nullable(),
+  "capNotes": zod.string().max(createPromotionResponsePayloadCapNotesMax).nullable(),
+  "evidence": zod.record(zod.string(), zod.union([zod.object({
+  "quote": zod.string().max(createPromotionResponsePayloadEvidenceOneQuoteMax),
+  "start": zod.int().min(createPromotionResponsePayloadEvidenceOneStartMin),
+  "end": zod.int().min(1)
+}),zod.null()])),
+  "contradictions": zod.array(zod.object({
+  "description": zod.string().max(createPromotionResponsePayloadContradictionsItemDescriptionMax),
+  "sourceEvidence": zod.array(zod.object({
+  "quote": zod.string().max(createPromotionResponsePayloadContradictionsItemSourceEvidenceItemQuoteMax),
+  "start": zod.int().min(createPromotionResponsePayloadContradictionsItemSourceEvidenceItemStartMin),
+  "end": zod.int().min(1)
+})).min(createPromotionResponsePayloadContradictionsItemSourceEvidenceMin).max(createPromotionResponsePayloadContradictionsItemSourceEvidenceMax)
+})).max(createPromotionResponsePayloadContradictionsMax)
+}),
+  "status": zod.enum(['draft', 'approved', 'rejected', 'archived']),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date(),
+  "reviews": zod.array(zod.object({
+  "id": zod.uuid(),
+  "version": zod.int(),
+  "decision": zod.enum(['approve', 'reject', 'archive']),
+  "payload": zod.object({
+  "promotionType": zod.union([zod.literal('risk_free_bet'),zod.literal('bonus_bet'),zod.literal('deposit_match'),zod.literal('odds_boost'),zod.literal('other'),zod.literal(null)]).nullable(),
+  "amountCents": zod.int().min(createPromotionResponseReviewsItemPayloadAmountCentsMin).nullable(),
+  "qualifyingDepositCents": zod.int().min(createPromotionResponseReviewsItemPayloadQualifyingDepositCentsMin).nullable(),
+  "qualifyingStakeCents": zod.int().min(createPromotionResponseReviewsItemPayloadQualifyingStakeCentsMin).nullable(),
+  "minimumOddsAmerican": zod.int().min(createPromotionResponseReviewsItemPayloadMinimumOddsAmericanMin).max(createPromotionResponseReviewsItemPayloadMinimumOddsAmericanMax).nullable(),
+  "stakeReturn": zod.union([zod.literal('returned'),zod.literal('not_returned'),zod.literal(null)]).nullable(),
+  "optIn": zod.union([zod.literal('required'),zod.literal('not_required'),zod.literal(null)]).nullable(),
+  "deadline": zod.string().max(createPromotionResponseReviewsItemPayloadDeadlineMax).nullable(),
+  "wageringRequirement": zod.string().max(createPromotionResponseReviewsItemPayloadWageringRequirementMax).nullable(),
+  "exclusions": zod.string().max(createPromotionResponseReviewsItemPayloadExclusionsMax).nullable(),
+  "applicableCapCents": zod.int().min(createPromotionResponseReviewsItemPayloadApplicableCapCentsMin).nullable(),
+  "capNotes": zod.string().max(createPromotionResponseReviewsItemPayloadCapNotesMax).nullable(),
+  "evidence": zod.record(zod.string(), zod.union([zod.object({
+  "quote": zod.string().max(createPromotionResponseReviewsItemPayloadEvidenceOneQuoteMax),
+  "start": zod.int().min(createPromotionResponseReviewsItemPayloadEvidenceOneStartMin),
+  "end": zod.int().min(1)
+}),zod.null()])),
+  "contradictions": zod.array(zod.object({
+  "description": zod.string().max(createPromotionResponseReviewsItemPayloadContradictionsItemDescriptionMax),
+  "sourceEvidence": zod.array(zod.object({
+  "quote": zod.string().max(createPromotionResponseReviewsItemPayloadContradictionsItemSourceEvidenceItemQuoteMax),
+  "start": zod.int().min(createPromotionResponseReviewsItemPayloadContradictionsItemSourceEvidenceItemStartMin),
+  "end": zod.int().min(1)
+})).min(createPromotionResponseReviewsItemPayloadContradictionsItemSourceEvidenceMin).max(createPromotionResponseReviewsItemPayloadContradictionsItemSourceEvidenceMax)
+})).max(createPromotionResponseReviewsItemPayloadContradictionsMax)
+}),
+  "reviewer": zod.string(),
+  "reviewedAt": zod.coerce.date()
+})),
+  "calculation": zod.union([zod.object({
+  "inputs": zod.object({
+  "sportsbookOddsAmerican": zod.int().min(createPromotionResponseCalculationOneInputsSportsbookOddsAmericanMin).max(createPromotionResponseCalculationOneInputsSportsbookOddsAmericanMax),
+  "comparisonId": zod.int().min(1).optional(),
+  "ledgerAccountId": zod.string().min(1).max(createPromotionResponseCalculationOneInputsLedgerAccountIdMax).optional(),
+  "capitalBudgetCents": zod.int().min(1).nullish()
+}),
+  "result": zod.record(zod.string(), zod.unknown()),
+  "calculatedAt": zod.coerce.date()
+}),zod.null()])
+})
+
+
+/**
+ * @summary Save a versioned manual review edit and invalidate earlier approval
+ */
+export const UpdatePromotionParams = zod.object({
+  "promotionId": zod.uuid()
+})
+
+
+export const updatePromotionBodySourceTextMax = 20000;
+
+export const updatePromotionBodyPayloadAmountCentsMin = 0;
+
+export const updatePromotionBodyPayloadQualifyingDepositCentsMin = 0;
+
+export const updatePromotionBodyPayloadQualifyingStakeCentsMin = 0;
+
+export const updatePromotionBodyPayloadMinimumOddsAmericanMin = -100000;
+export const updatePromotionBodyPayloadMinimumOddsAmericanMax = 100000;
+
+export const updatePromotionBodyPayloadDeadlineMax = 1500;
+
+export const updatePromotionBodyPayloadWageringRequirementMax = 1500;
+
+export const updatePromotionBodyPayloadExclusionsMax = 1500;
+
+export const updatePromotionBodyPayloadApplicableCapCentsMin = 0;
+
+export const updatePromotionBodyPayloadCapNotesMax = 1500;
+
+export const updatePromotionBodyPayloadEvidenceOneQuoteMax = 800;
+
+export const updatePromotionBodyPayloadEvidenceOneStartMin = 0;
+
+
+export const updatePromotionBodyPayloadContradictionsItemDescriptionMax = 500;
+
+export const updatePromotionBodyPayloadContradictionsItemSourceEvidenceItemQuoteMax = 800;
+
+export const updatePromotionBodyPayloadContradictionsItemSourceEvidenceItemStartMin = 0;
+
+
+export const updatePromotionBodyPayloadContradictionsItemSourceEvidenceMin = 2;
+export const updatePromotionBodyPayloadContradictionsItemSourceEvidenceMax = 4;
+
+export const updatePromotionBodyPayloadContradictionsMax = 30;
+
+
+
+export const UpdatePromotionBody = zod.object({
+  "version": zod.int().min(1),
+  "sourceText": zod.string().max(updatePromotionBodySourceTextMax),
+  "payload": zod.object({
+  "promotionType": zod.union([zod.literal('risk_free_bet'),zod.literal('bonus_bet'),zod.literal('deposit_match'),zod.literal('odds_boost'),zod.literal('other'),zod.literal(null)]).nullable(),
+  "amountCents": zod.int().min(updatePromotionBodyPayloadAmountCentsMin).nullable(),
+  "qualifyingDepositCents": zod.int().min(updatePromotionBodyPayloadQualifyingDepositCentsMin).nullable(),
+  "qualifyingStakeCents": zod.int().min(updatePromotionBodyPayloadQualifyingStakeCentsMin).nullable(),
+  "minimumOddsAmerican": zod.int().min(updatePromotionBodyPayloadMinimumOddsAmericanMin).max(updatePromotionBodyPayloadMinimumOddsAmericanMax).nullable(),
+  "stakeReturn": zod.union([zod.literal('returned'),zod.literal('not_returned'),zod.literal(null)]).nullable(),
+  "optIn": zod.union([zod.literal('required'),zod.literal('not_required'),zod.literal(null)]).nullable(),
+  "deadline": zod.string().max(updatePromotionBodyPayloadDeadlineMax).nullable(),
+  "wageringRequirement": zod.string().max(updatePromotionBodyPayloadWageringRequirementMax).nullable(),
+  "exclusions": zod.string().max(updatePromotionBodyPayloadExclusionsMax).nullable(),
+  "applicableCapCents": zod.int().min(updatePromotionBodyPayloadApplicableCapCentsMin).nullable(),
+  "capNotes": zod.string().max(updatePromotionBodyPayloadCapNotesMax).nullable(),
+  "evidence": zod.record(zod.string(), zod.union([zod.object({
+  "quote": zod.string().max(updatePromotionBodyPayloadEvidenceOneQuoteMax),
+  "start": zod.int().min(updatePromotionBodyPayloadEvidenceOneStartMin),
+  "end": zod.int().min(1)
+}),zod.null()])),
+  "contradictions": zod.array(zod.object({
+  "description": zod.string().max(updatePromotionBodyPayloadContradictionsItemDescriptionMax),
+  "sourceEvidence": zod.array(zod.object({
+  "quote": zod.string().max(updatePromotionBodyPayloadContradictionsItemSourceEvidenceItemQuoteMax),
+  "start": zod.int().min(updatePromotionBodyPayloadContradictionsItemSourceEvidenceItemStartMin),
+  "end": zod.int().min(1)
+})).min(updatePromotionBodyPayloadContradictionsItemSourceEvidenceMin).max(updatePromotionBodyPayloadContradictionsItemSourceEvidenceMax)
+})).max(updatePromotionBodyPayloadContradictionsMax)
+})
+})
+
+export const updatePromotionResponseSourceTextMax = 20000;
+
+export const updatePromotionResponsePayloadAmountCentsMin = 0;
+
+export const updatePromotionResponsePayloadQualifyingDepositCentsMin = 0;
+
+export const updatePromotionResponsePayloadQualifyingStakeCentsMin = 0;
+
+export const updatePromotionResponsePayloadMinimumOddsAmericanMin = -100000;
+export const updatePromotionResponsePayloadMinimumOddsAmericanMax = 100000;
+
+export const updatePromotionResponsePayloadDeadlineMax = 1500;
+
+export const updatePromotionResponsePayloadWageringRequirementMax = 1500;
+
+export const updatePromotionResponsePayloadExclusionsMax = 1500;
+
+export const updatePromotionResponsePayloadApplicableCapCentsMin = 0;
+
+export const updatePromotionResponsePayloadCapNotesMax = 1500;
+
+export const updatePromotionResponsePayloadEvidenceOneQuoteMax = 800;
+
+export const updatePromotionResponsePayloadEvidenceOneStartMin = 0;
+
+
+export const updatePromotionResponsePayloadContradictionsItemDescriptionMax = 500;
+
+export const updatePromotionResponsePayloadContradictionsItemSourceEvidenceItemQuoteMax = 800;
+
+export const updatePromotionResponsePayloadContradictionsItemSourceEvidenceItemStartMin = 0;
+
+
+export const updatePromotionResponsePayloadContradictionsItemSourceEvidenceMin = 2;
+export const updatePromotionResponsePayloadContradictionsItemSourceEvidenceMax = 4;
+
+export const updatePromotionResponsePayloadContradictionsMax = 30;
+
+export const updatePromotionResponseReviewsItemPayloadAmountCentsMin = 0;
+
+export const updatePromotionResponseReviewsItemPayloadQualifyingDepositCentsMin = 0;
+
+export const updatePromotionResponseReviewsItemPayloadQualifyingStakeCentsMin = 0;
+
+export const updatePromotionResponseReviewsItemPayloadMinimumOddsAmericanMin = -100000;
+export const updatePromotionResponseReviewsItemPayloadMinimumOddsAmericanMax = 100000;
+
+export const updatePromotionResponseReviewsItemPayloadDeadlineMax = 1500;
+
+export const updatePromotionResponseReviewsItemPayloadWageringRequirementMax = 1500;
+
+export const updatePromotionResponseReviewsItemPayloadExclusionsMax = 1500;
+
+export const updatePromotionResponseReviewsItemPayloadApplicableCapCentsMin = 0;
+
+export const updatePromotionResponseReviewsItemPayloadCapNotesMax = 1500;
+
+export const updatePromotionResponseReviewsItemPayloadEvidenceOneQuoteMax = 800;
+
+export const updatePromotionResponseReviewsItemPayloadEvidenceOneStartMin = 0;
+
+
+export const updatePromotionResponseReviewsItemPayloadContradictionsItemDescriptionMax = 500;
+
+export const updatePromotionResponseReviewsItemPayloadContradictionsItemSourceEvidenceItemQuoteMax = 800;
+
+export const updatePromotionResponseReviewsItemPayloadContradictionsItemSourceEvidenceItemStartMin = 0;
+
+
+export const updatePromotionResponseReviewsItemPayloadContradictionsItemSourceEvidenceMin = 2;
+export const updatePromotionResponseReviewsItemPayloadContradictionsItemSourceEvidenceMax = 4;
+
+export const updatePromotionResponseReviewsItemPayloadContradictionsMax = 30;
+
+export const updatePromotionResponseCalculationOneInputsSportsbookOddsAmericanMin = -100000;
+export const updatePromotionResponseCalculationOneInputsSportsbookOddsAmericanMax = 100000;
+
+
+export const updatePromotionResponseCalculationOneInputsLedgerAccountIdMax = 120;
+
+
+
+
+export const UpdatePromotionResponse = zod.object({
+  "id": zod.uuid(),
+  "version": zod.int(),
+  "sourceText": zod.string().max(updatePromotionResponseSourceTextMax),
+  "payload": zod.object({
+  "promotionType": zod.union([zod.literal('risk_free_bet'),zod.literal('bonus_bet'),zod.literal('deposit_match'),zod.literal('odds_boost'),zod.literal('other'),zod.literal(null)]).nullable(),
+  "amountCents": zod.int().min(updatePromotionResponsePayloadAmountCentsMin).nullable(),
+  "qualifyingDepositCents": zod.int().min(updatePromotionResponsePayloadQualifyingDepositCentsMin).nullable(),
+  "qualifyingStakeCents": zod.int().min(updatePromotionResponsePayloadQualifyingStakeCentsMin).nullable(),
+  "minimumOddsAmerican": zod.int().min(updatePromotionResponsePayloadMinimumOddsAmericanMin).max(updatePromotionResponsePayloadMinimumOddsAmericanMax).nullable(),
+  "stakeReturn": zod.union([zod.literal('returned'),zod.literal('not_returned'),zod.literal(null)]).nullable(),
+  "optIn": zod.union([zod.literal('required'),zod.literal('not_required'),zod.literal(null)]).nullable(),
+  "deadline": zod.string().max(updatePromotionResponsePayloadDeadlineMax).nullable(),
+  "wageringRequirement": zod.string().max(updatePromotionResponsePayloadWageringRequirementMax).nullable(),
+  "exclusions": zod.string().max(updatePromotionResponsePayloadExclusionsMax).nullable(),
+  "applicableCapCents": zod.int().min(updatePromotionResponsePayloadApplicableCapCentsMin).nullable(),
+  "capNotes": zod.string().max(updatePromotionResponsePayloadCapNotesMax).nullable(),
+  "evidence": zod.record(zod.string(), zod.union([zod.object({
+  "quote": zod.string().max(updatePromotionResponsePayloadEvidenceOneQuoteMax),
+  "start": zod.int().min(updatePromotionResponsePayloadEvidenceOneStartMin),
+  "end": zod.int().min(1)
+}),zod.null()])),
+  "contradictions": zod.array(zod.object({
+  "description": zod.string().max(updatePromotionResponsePayloadContradictionsItemDescriptionMax),
+  "sourceEvidence": zod.array(zod.object({
+  "quote": zod.string().max(updatePromotionResponsePayloadContradictionsItemSourceEvidenceItemQuoteMax),
+  "start": zod.int().min(updatePromotionResponsePayloadContradictionsItemSourceEvidenceItemStartMin),
+  "end": zod.int().min(1)
+})).min(updatePromotionResponsePayloadContradictionsItemSourceEvidenceMin).max(updatePromotionResponsePayloadContradictionsItemSourceEvidenceMax)
+})).max(updatePromotionResponsePayloadContradictionsMax)
+}),
+  "status": zod.enum(['draft', 'approved', 'rejected', 'archived']),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date(),
+  "reviews": zod.array(zod.object({
+  "id": zod.uuid(),
+  "version": zod.int(),
+  "decision": zod.enum(['approve', 'reject', 'archive']),
+  "payload": zod.object({
+  "promotionType": zod.union([zod.literal('risk_free_bet'),zod.literal('bonus_bet'),zod.literal('deposit_match'),zod.literal('odds_boost'),zod.literal('other'),zod.literal(null)]).nullable(),
+  "amountCents": zod.int().min(updatePromotionResponseReviewsItemPayloadAmountCentsMin).nullable(),
+  "qualifyingDepositCents": zod.int().min(updatePromotionResponseReviewsItemPayloadQualifyingDepositCentsMin).nullable(),
+  "qualifyingStakeCents": zod.int().min(updatePromotionResponseReviewsItemPayloadQualifyingStakeCentsMin).nullable(),
+  "minimumOddsAmerican": zod.int().min(updatePromotionResponseReviewsItemPayloadMinimumOddsAmericanMin).max(updatePromotionResponseReviewsItemPayloadMinimumOddsAmericanMax).nullable(),
+  "stakeReturn": zod.union([zod.literal('returned'),zod.literal('not_returned'),zod.literal(null)]).nullable(),
+  "optIn": zod.union([zod.literal('required'),zod.literal('not_required'),zod.literal(null)]).nullable(),
+  "deadline": zod.string().max(updatePromotionResponseReviewsItemPayloadDeadlineMax).nullable(),
+  "wageringRequirement": zod.string().max(updatePromotionResponseReviewsItemPayloadWageringRequirementMax).nullable(),
+  "exclusions": zod.string().max(updatePromotionResponseReviewsItemPayloadExclusionsMax).nullable(),
+  "applicableCapCents": zod.int().min(updatePromotionResponseReviewsItemPayloadApplicableCapCentsMin).nullable(),
+  "capNotes": zod.string().max(updatePromotionResponseReviewsItemPayloadCapNotesMax).nullable(),
+  "evidence": zod.record(zod.string(), zod.union([zod.object({
+  "quote": zod.string().max(updatePromotionResponseReviewsItemPayloadEvidenceOneQuoteMax),
+  "start": zod.int().min(updatePromotionResponseReviewsItemPayloadEvidenceOneStartMin),
+  "end": zod.int().min(1)
+}),zod.null()])),
+  "contradictions": zod.array(zod.object({
+  "description": zod.string().max(updatePromotionResponseReviewsItemPayloadContradictionsItemDescriptionMax),
+  "sourceEvidence": zod.array(zod.object({
+  "quote": zod.string().max(updatePromotionResponseReviewsItemPayloadContradictionsItemSourceEvidenceItemQuoteMax),
+  "start": zod.int().min(updatePromotionResponseReviewsItemPayloadContradictionsItemSourceEvidenceItemStartMin),
+  "end": zod.int().min(1)
+})).min(updatePromotionResponseReviewsItemPayloadContradictionsItemSourceEvidenceMin).max(updatePromotionResponseReviewsItemPayloadContradictionsItemSourceEvidenceMax)
+})).max(updatePromotionResponseReviewsItemPayloadContradictionsMax)
+}),
+  "reviewer": zod.string(),
+  "reviewedAt": zod.coerce.date()
+})),
+  "calculation": zod.union([zod.object({
+  "inputs": zod.object({
+  "sportsbookOddsAmerican": zod.int().min(updatePromotionResponseCalculationOneInputsSportsbookOddsAmericanMin).max(updatePromotionResponseCalculationOneInputsSportsbookOddsAmericanMax),
+  "comparisonId": zod.int().min(1).optional(),
+  "ledgerAccountId": zod.string().min(1).max(updatePromotionResponseCalculationOneInputsLedgerAccountIdMax).optional(),
+  "capitalBudgetCents": zod.int().min(1).nullish()
+}),
+  "result": zod.record(zod.string(), zod.unknown()),
+  "calculatedAt": zod.coerce.date()
+}),zod.null()])
+})
+
+
+/**
+ * @summary Deliberately reserve shared Gemini usage and extract saved terms
+ */
+export const ExtractPromotionParams = zod.object({
+  "promotionId": zod.uuid()
+})
+
+
+
+
+export const ExtractPromotionBody = zod.object({
+  "version": zod.int().min(1),
+  "requestId": zod.uuid(),
+  "confirmAiUse": zod.literal(true)
+})
+
+export const extractPromotionResponseSourceTextMax = 20000;
+
+export const extractPromotionResponsePayloadAmountCentsMin = 0;
+
+export const extractPromotionResponsePayloadQualifyingDepositCentsMin = 0;
+
+export const extractPromotionResponsePayloadQualifyingStakeCentsMin = 0;
+
+export const extractPromotionResponsePayloadMinimumOddsAmericanMin = -100000;
+export const extractPromotionResponsePayloadMinimumOddsAmericanMax = 100000;
+
+export const extractPromotionResponsePayloadDeadlineMax = 1500;
+
+export const extractPromotionResponsePayloadWageringRequirementMax = 1500;
+
+export const extractPromotionResponsePayloadExclusionsMax = 1500;
+
+export const extractPromotionResponsePayloadApplicableCapCentsMin = 0;
+
+export const extractPromotionResponsePayloadCapNotesMax = 1500;
+
+export const extractPromotionResponsePayloadEvidenceOneQuoteMax = 800;
+
+export const extractPromotionResponsePayloadEvidenceOneStartMin = 0;
+
+
+export const extractPromotionResponsePayloadContradictionsItemDescriptionMax = 500;
+
+export const extractPromotionResponsePayloadContradictionsItemSourceEvidenceItemQuoteMax = 800;
+
+export const extractPromotionResponsePayloadContradictionsItemSourceEvidenceItemStartMin = 0;
+
+
+export const extractPromotionResponsePayloadContradictionsItemSourceEvidenceMin = 2;
+export const extractPromotionResponsePayloadContradictionsItemSourceEvidenceMax = 4;
+
+export const extractPromotionResponsePayloadContradictionsMax = 30;
+
+export const extractPromotionResponseReviewsItemPayloadAmountCentsMin = 0;
+
+export const extractPromotionResponseReviewsItemPayloadQualifyingDepositCentsMin = 0;
+
+export const extractPromotionResponseReviewsItemPayloadQualifyingStakeCentsMin = 0;
+
+export const extractPromotionResponseReviewsItemPayloadMinimumOddsAmericanMin = -100000;
+export const extractPromotionResponseReviewsItemPayloadMinimumOddsAmericanMax = 100000;
+
+export const extractPromotionResponseReviewsItemPayloadDeadlineMax = 1500;
+
+export const extractPromotionResponseReviewsItemPayloadWageringRequirementMax = 1500;
+
+export const extractPromotionResponseReviewsItemPayloadExclusionsMax = 1500;
+
+export const extractPromotionResponseReviewsItemPayloadApplicableCapCentsMin = 0;
+
+export const extractPromotionResponseReviewsItemPayloadCapNotesMax = 1500;
+
+export const extractPromotionResponseReviewsItemPayloadEvidenceOneQuoteMax = 800;
+
+export const extractPromotionResponseReviewsItemPayloadEvidenceOneStartMin = 0;
+
+
+export const extractPromotionResponseReviewsItemPayloadContradictionsItemDescriptionMax = 500;
+
+export const extractPromotionResponseReviewsItemPayloadContradictionsItemSourceEvidenceItemQuoteMax = 800;
+
+export const extractPromotionResponseReviewsItemPayloadContradictionsItemSourceEvidenceItemStartMin = 0;
+
+
+export const extractPromotionResponseReviewsItemPayloadContradictionsItemSourceEvidenceMin = 2;
+export const extractPromotionResponseReviewsItemPayloadContradictionsItemSourceEvidenceMax = 4;
+
+export const extractPromotionResponseReviewsItemPayloadContradictionsMax = 30;
+
+export const extractPromotionResponseCalculationOneInputsSportsbookOddsAmericanMin = -100000;
+export const extractPromotionResponseCalculationOneInputsSportsbookOddsAmericanMax = 100000;
+
+
+export const extractPromotionResponseCalculationOneInputsLedgerAccountIdMax = 120;
+
+
+
+
+export const ExtractPromotionResponse = zod.object({
+  "id": zod.uuid(),
+  "version": zod.int(),
+  "sourceText": zod.string().max(extractPromotionResponseSourceTextMax),
+  "payload": zod.object({
+  "promotionType": zod.union([zod.literal('risk_free_bet'),zod.literal('bonus_bet'),zod.literal('deposit_match'),zod.literal('odds_boost'),zod.literal('other'),zod.literal(null)]).nullable(),
+  "amountCents": zod.int().min(extractPromotionResponsePayloadAmountCentsMin).nullable(),
+  "qualifyingDepositCents": zod.int().min(extractPromotionResponsePayloadQualifyingDepositCentsMin).nullable(),
+  "qualifyingStakeCents": zod.int().min(extractPromotionResponsePayloadQualifyingStakeCentsMin).nullable(),
+  "minimumOddsAmerican": zod.int().min(extractPromotionResponsePayloadMinimumOddsAmericanMin).max(extractPromotionResponsePayloadMinimumOddsAmericanMax).nullable(),
+  "stakeReturn": zod.union([zod.literal('returned'),zod.literal('not_returned'),zod.literal(null)]).nullable(),
+  "optIn": zod.union([zod.literal('required'),zod.literal('not_required'),zod.literal(null)]).nullable(),
+  "deadline": zod.string().max(extractPromotionResponsePayloadDeadlineMax).nullable(),
+  "wageringRequirement": zod.string().max(extractPromotionResponsePayloadWageringRequirementMax).nullable(),
+  "exclusions": zod.string().max(extractPromotionResponsePayloadExclusionsMax).nullable(),
+  "applicableCapCents": zod.int().min(extractPromotionResponsePayloadApplicableCapCentsMin).nullable(),
+  "capNotes": zod.string().max(extractPromotionResponsePayloadCapNotesMax).nullable(),
+  "evidence": zod.record(zod.string(), zod.union([zod.object({
+  "quote": zod.string().max(extractPromotionResponsePayloadEvidenceOneQuoteMax),
+  "start": zod.int().min(extractPromotionResponsePayloadEvidenceOneStartMin),
+  "end": zod.int().min(1)
+}),zod.null()])),
+  "contradictions": zod.array(zod.object({
+  "description": zod.string().max(extractPromotionResponsePayloadContradictionsItemDescriptionMax),
+  "sourceEvidence": zod.array(zod.object({
+  "quote": zod.string().max(extractPromotionResponsePayloadContradictionsItemSourceEvidenceItemQuoteMax),
+  "start": zod.int().min(extractPromotionResponsePayloadContradictionsItemSourceEvidenceItemStartMin),
+  "end": zod.int().min(1)
+})).min(extractPromotionResponsePayloadContradictionsItemSourceEvidenceMin).max(extractPromotionResponsePayloadContradictionsItemSourceEvidenceMax)
+})).max(extractPromotionResponsePayloadContradictionsMax)
+}),
+  "status": zod.enum(['draft', 'approved', 'rejected', 'archived']),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date(),
+  "reviews": zod.array(zod.object({
+  "id": zod.uuid(),
+  "version": zod.int(),
+  "decision": zod.enum(['approve', 'reject', 'archive']),
+  "payload": zod.object({
+  "promotionType": zod.union([zod.literal('risk_free_bet'),zod.literal('bonus_bet'),zod.literal('deposit_match'),zod.literal('odds_boost'),zod.literal('other'),zod.literal(null)]).nullable(),
+  "amountCents": zod.int().min(extractPromotionResponseReviewsItemPayloadAmountCentsMin).nullable(),
+  "qualifyingDepositCents": zod.int().min(extractPromotionResponseReviewsItemPayloadQualifyingDepositCentsMin).nullable(),
+  "qualifyingStakeCents": zod.int().min(extractPromotionResponseReviewsItemPayloadQualifyingStakeCentsMin).nullable(),
+  "minimumOddsAmerican": zod.int().min(extractPromotionResponseReviewsItemPayloadMinimumOddsAmericanMin).max(extractPromotionResponseReviewsItemPayloadMinimumOddsAmericanMax).nullable(),
+  "stakeReturn": zod.union([zod.literal('returned'),zod.literal('not_returned'),zod.literal(null)]).nullable(),
+  "optIn": zod.union([zod.literal('required'),zod.literal('not_required'),zod.literal(null)]).nullable(),
+  "deadline": zod.string().max(extractPromotionResponseReviewsItemPayloadDeadlineMax).nullable(),
+  "wageringRequirement": zod.string().max(extractPromotionResponseReviewsItemPayloadWageringRequirementMax).nullable(),
+  "exclusions": zod.string().max(extractPromotionResponseReviewsItemPayloadExclusionsMax).nullable(),
+  "applicableCapCents": zod.int().min(extractPromotionResponseReviewsItemPayloadApplicableCapCentsMin).nullable(),
+  "capNotes": zod.string().max(extractPromotionResponseReviewsItemPayloadCapNotesMax).nullable(),
+  "evidence": zod.record(zod.string(), zod.union([zod.object({
+  "quote": zod.string().max(extractPromotionResponseReviewsItemPayloadEvidenceOneQuoteMax),
+  "start": zod.int().min(extractPromotionResponseReviewsItemPayloadEvidenceOneStartMin),
+  "end": zod.int().min(1)
+}),zod.null()])),
+  "contradictions": zod.array(zod.object({
+  "description": zod.string().max(extractPromotionResponseReviewsItemPayloadContradictionsItemDescriptionMax),
+  "sourceEvidence": zod.array(zod.object({
+  "quote": zod.string().max(extractPromotionResponseReviewsItemPayloadContradictionsItemSourceEvidenceItemQuoteMax),
+  "start": zod.int().min(extractPromotionResponseReviewsItemPayloadContradictionsItemSourceEvidenceItemStartMin),
+  "end": zod.int().min(1)
+})).min(extractPromotionResponseReviewsItemPayloadContradictionsItemSourceEvidenceMin).max(extractPromotionResponseReviewsItemPayloadContradictionsItemSourceEvidenceMax)
+})).max(extractPromotionResponseReviewsItemPayloadContradictionsMax)
+}),
+  "reviewer": zod.string(),
+  "reviewedAt": zod.coerce.date()
+})),
+  "calculation": zod.union([zod.object({
+  "inputs": zod.object({
+  "sportsbookOddsAmerican": zod.int().min(extractPromotionResponseCalculationOneInputsSportsbookOddsAmericanMin).max(extractPromotionResponseCalculationOneInputsSportsbookOddsAmericanMax),
+  "comparisonId": zod.int().min(1).optional(),
+  "ledgerAccountId": zod.string().min(1).max(extractPromotionResponseCalculationOneInputsLedgerAccountIdMax).optional(),
+  "capitalBudgetCents": zod.int().min(1).nullish()
+}),
+  "result": zod.record(zod.string(), zod.unknown()),
+  "calculatedAt": zod.coerce.date()
+}),zod.null()])
+})
+
+
+/**
+ * @summary Approve, reject, or archive a specific promotion version
+ */
+export const ReviewPromotionParams = zod.object({
+  "promotionId": zod.uuid()
+})
+
+
+
+
+export const ReviewPromotionBody = zod.object({
+  "version": zod.int().min(1),
+  "decision": zod.enum(['approve', 'reject', 'archive'])
+})
+
+export const reviewPromotionResponseSourceTextMax = 20000;
+
+export const reviewPromotionResponsePayloadAmountCentsMin = 0;
+
+export const reviewPromotionResponsePayloadQualifyingDepositCentsMin = 0;
+
+export const reviewPromotionResponsePayloadQualifyingStakeCentsMin = 0;
+
+export const reviewPromotionResponsePayloadMinimumOddsAmericanMin = -100000;
+export const reviewPromotionResponsePayloadMinimumOddsAmericanMax = 100000;
+
+export const reviewPromotionResponsePayloadDeadlineMax = 1500;
+
+export const reviewPromotionResponsePayloadWageringRequirementMax = 1500;
+
+export const reviewPromotionResponsePayloadExclusionsMax = 1500;
+
+export const reviewPromotionResponsePayloadApplicableCapCentsMin = 0;
+
+export const reviewPromotionResponsePayloadCapNotesMax = 1500;
+
+export const reviewPromotionResponsePayloadEvidenceOneQuoteMax = 800;
+
+export const reviewPromotionResponsePayloadEvidenceOneStartMin = 0;
+
+
+export const reviewPromotionResponsePayloadContradictionsItemDescriptionMax = 500;
+
+export const reviewPromotionResponsePayloadContradictionsItemSourceEvidenceItemQuoteMax = 800;
+
+export const reviewPromotionResponsePayloadContradictionsItemSourceEvidenceItemStartMin = 0;
+
+
+export const reviewPromotionResponsePayloadContradictionsItemSourceEvidenceMin = 2;
+export const reviewPromotionResponsePayloadContradictionsItemSourceEvidenceMax = 4;
+
+export const reviewPromotionResponsePayloadContradictionsMax = 30;
+
+export const reviewPromotionResponseReviewsItemPayloadAmountCentsMin = 0;
+
+export const reviewPromotionResponseReviewsItemPayloadQualifyingDepositCentsMin = 0;
+
+export const reviewPromotionResponseReviewsItemPayloadQualifyingStakeCentsMin = 0;
+
+export const reviewPromotionResponseReviewsItemPayloadMinimumOddsAmericanMin = -100000;
+export const reviewPromotionResponseReviewsItemPayloadMinimumOddsAmericanMax = 100000;
+
+export const reviewPromotionResponseReviewsItemPayloadDeadlineMax = 1500;
+
+export const reviewPromotionResponseReviewsItemPayloadWageringRequirementMax = 1500;
+
+export const reviewPromotionResponseReviewsItemPayloadExclusionsMax = 1500;
+
+export const reviewPromotionResponseReviewsItemPayloadApplicableCapCentsMin = 0;
+
+export const reviewPromotionResponseReviewsItemPayloadCapNotesMax = 1500;
+
+export const reviewPromotionResponseReviewsItemPayloadEvidenceOneQuoteMax = 800;
+
+export const reviewPromotionResponseReviewsItemPayloadEvidenceOneStartMin = 0;
+
+
+export const reviewPromotionResponseReviewsItemPayloadContradictionsItemDescriptionMax = 500;
+
+export const reviewPromotionResponseReviewsItemPayloadContradictionsItemSourceEvidenceItemQuoteMax = 800;
+
+export const reviewPromotionResponseReviewsItemPayloadContradictionsItemSourceEvidenceItemStartMin = 0;
+
+
+export const reviewPromotionResponseReviewsItemPayloadContradictionsItemSourceEvidenceMin = 2;
+export const reviewPromotionResponseReviewsItemPayloadContradictionsItemSourceEvidenceMax = 4;
+
+export const reviewPromotionResponseReviewsItemPayloadContradictionsMax = 30;
+
+export const reviewPromotionResponseCalculationOneInputsSportsbookOddsAmericanMin = -100000;
+export const reviewPromotionResponseCalculationOneInputsSportsbookOddsAmericanMax = 100000;
+
+
+export const reviewPromotionResponseCalculationOneInputsLedgerAccountIdMax = 120;
+
+
+
+
+export const ReviewPromotionResponse = zod.object({
+  "id": zod.uuid(),
+  "version": zod.int(),
+  "sourceText": zod.string().max(reviewPromotionResponseSourceTextMax),
+  "payload": zod.object({
+  "promotionType": zod.union([zod.literal('risk_free_bet'),zod.literal('bonus_bet'),zod.literal('deposit_match'),zod.literal('odds_boost'),zod.literal('other'),zod.literal(null)]).nullable(),
+  "amountCents": zod.int().min(reviewPromotionResponsePayloadAmountCentsMin).nullable(),
+  "qualifyingDepositCents": zod.int().min(reviewPromotionResponsePayloadQualifyingDepositCentsMin).nullable(),
+  "qualifyingStakeCents": zod.int().min(reviewPromotionResponsePayloadQualifyingStakeCentsMin).nullable(),
+  "minimumOddsAmerican": zod.int().min(reviewPromotionResponsePayloadMinimumOddsAmericanMin).max(reviewPromotionResponsePayloadMinimumOddsAmericanMax).nullable(),
+  "stakeReturn": zod.union([zod.literal('returned'),zod.literal('not_returned'),zod.literal(null)]).nullable(),
+  "optIn": zod.union([zod.literal('required'),zod.literal('not_required'),zod.literal(null)]).nullable(),
+  "deadline": zod.string().max(reviewPromotionResponsePayloadDeadlineMax).nullable(),
+  "wageringRequirement": zod.string().max(reviewPromotionResponsePayloadWageringRequirementMax).nullable(),
+  "exclusions": zod.string().max(reviewPromotionResponsePayloadExclusionsMax).nullable(),
+  "applicableCapCents": zod.int().min(reviewPromotionResponsePayloadApplicableCapCentsMin).nullable(),
+  "capNotes": zod.string().max(reviewPromotionResponsePayloadCapNotesMax).nullable(),
+  "evidence": zod.record(zod.string(), zod.union([zod.object({
+  "quote": zod.string().max(reviewPromotionResponsePayloadEvidenceOneQuoteMax),
+  "start": zod.int().min(reviewPromotionResponsePayloadEvidenceOneStartMin),
+  "end": zod.int().min(1)
+}),zod.null()])),
+  "contradictions": zod.array(zod.object({
+  "description": zod.string().max(reviewPromotionResponsePayloadContradictionsItemDescriptionMax),
+  "sourceEvidence": zod.array(zod.object({
+  "quote": zod.string().max(reviewPromotionResponsePayloadContradictionsItemSourceEvidenceItemQuoteMax),
+  "start": zod.int().min(reviewPromotionResponsePayloadContradictionsItemSourceEvidenceItemStartMin),
+  "end": zod.int().min(1)
+})).min(reviewPromotionResponsePayloadContradictionsItemSourceEvidenceMin).max(reviewPromotionResponsePayloadContradictionsItemSourceEvidenceMax)
+})).max(reviewPromotionResponsePayloadContradictionsMax)
+}),
+  "status": zod.enum(['draft', 'approved', 'rejected', 'archived']),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date(),
+  "reviews": zod.array(zod.object({
+  "id": zod.uuid(),
+  "version": zod.int(),
+  "decision": zod.enum(['approve', 'reject', 'archive']),
+  "payload": zod.object({
+  "promotionType": zod.union([zod.literal('risk_free_bet'),zod.literal('bonus_bet'),zod.literal('deposit_match'),zod.literal('odds_boost'),zod.literal('other'),zod.literal(null)]).nullable(),
+  "amountCents": zod.int().min(reviewPromotionResponseReviewsItemPayloadAmountCentsMin).nullable(),
+  "qualifyingDepositCents": zod.int().min(reviewPromotionResponseReviewsItemPayloadQualifyingDepositCentsMin).nullable(),
+  "qualifyingStakeCents": zod.int().min(reviewPromotionResponseReviewsItemPayloadQualifyingStakeCentsMin).nullable(),
+  "minimumOddsAmerican": zod.int().min(reviewPromotionResponseReviewsItemPayloadMinimumOddsAmericanMin).max(reviewPromotionResponseReviewsItemPayloadMinimumOddsAmericanMax).nullable(),
+  "stakeReturn": zod.union([zod.literal('returned'),zod.literal('not_returned'),zod.literal(null)]).nullable(),
+  "optIn": zod.union([zod.literal('required'),zod.literal('not_required'),zod.literal(null)]).nullable(),
+  "deadline": zod.string().max(reviewPromotionResponseReviewsItemPayloadDeadlineMax).nullable(),
+  "wageringRequirement": zod.string().max(reviewPromotionResponseReviewsItemPayloadWageringRequirementMax).nullable(),
+  "exclusions": zod.string().max(reviewPromotionResponseReviewsItemPayloadExclusionsMax).nullable(),
+  "applicableCapCents": zod.int().min(reviewPromotionResponseReviewsItemPayloadApplicableCapCentsMin).nullable(),
+  "capNotes": zod.string().max(reviewPromotionResponseReviewsItemPayloadCapNotesMax).nullable(),
+  "evidence": zod.record(zod.string(), zod.union([zod.object({
+  "quote": zod.string().max(reviewPromotionResponseReviewsItemPayloadEvidenceOneQuoteMax),
+  "start": zod.int().min(reviewPromotionResponseReviewsItemPayloadEvidenceOneStartMin),
+  "end": zod.int().min(1)
+}),zod.null()])),
+  "contradictions": zod.array(zod.object({
+  "description": zod.string().max(reviewPromotionResponseReviewsItemPayloadContradictionsItemDescriptionMax),
+  "sourceEvidence": zod.array(zod.object({
+  "quote": zod.string().max(reviewPromotionResponseReviewsItemPayloadContradictionsItemSourceEvidenceItemQuoteMax),
+  "start": zod.int().min(reviewPromotionResponseReviewsItemPayloadContradictionsItemSourceEvidenceItemStartMin),
+  "end": zod.int().min(1)
+})).min(reviewPromotionResponseReviewsItemPayloadContradictionsItemSourceEvidenceMin).max(reviewPromotionResponseReviewsItemPayloadContradictionsItemSourceEvidenceMax)
+})).max(reviewPromotionResponseReviewsItemPayloadContradictionsMax)
+}),
+  "reviewer": zod.string(),
+  "reviewedAt": zod.coerce.date()
+})),
+  "calculation": zod.union([zod.object({
+  "inputs": zod.object({
+  "sportsbookOddsAmerican": zod.int().min(reviewPromotionResponseCalculationOneInputsSportsbookOddsAmericanMin).max(reviewPromotionResponseCalculationOneInputsSportsbookOddsAmericanMax),
+  "comparisonId": zod.int().min(1).optional(),
+  "ledgerAccountId": zod.string().min(1).max(reviewPromotionResponseCalculationOneInputsLedgerAccountIdMax).optional(),
+  "capitalBudgetCents": zod.int().min(1).nullish()
+}),
+  "result": zod.record(zod.string(), zod.unknown()),
+  "calculatedAt": zod.coerce.date()
+}),zod.null()])
+})
+
+
+/**
+ * @summary Calculate a supported promotion with deterministic Python arithmetic
+ */
+export const CalculatePromotionParams = zod.object({
+  "promotionId": zod.uuid()
+})
+
+
+export const calculatePromotionBodyInputsSportsbookOddsAmericanMin = -100000;
+export const calculatePromotionBodyInputsSportsbookOddsAmericanMax = 100000;
+
+
+export const calculatePromotionBodyInputsLedgerAccountIdMax = 120;
+
+
+
+
+export const CalculatePromotionBody = zod.object({
+  "version": zod.int().min(1),
+  "inputs": zod.object({
+  "sportsbookOddsAmerican": zod.int().min(calculatePromotionBodyInputsSportsbookOddsAmericanMin).max(calculatePromotionBodyInputsSportsbookOddsAmericanMax),
+  "comparisonId": zod.int().min(1).optional(),
+  "ledgerAccountId": zod.string().min(1).max(calculatePromotionBodyInputsLedgerAccountIdMax).optional(),
+  "capitalBudgetCents": zod.int().min(1).nullish()
+})
+})
+
+export const calculatePromotionResponseSourceTextMax = 20000;
+
+export const calculatePromotionResponsePayloadAmountCentsMin = 0;
+
+export const calculatePromotionResponsePayloadQualifyingDepositCentsMin = 0;
+
+export const calculatePromotionResponsePayloadQualifyingStakeCentsMin = 0;
+
+export const calculatePromotionResponsePayloadMinimumOddsAmericanMin = -100000;
+export const calculatePromotionResponsePayloadMinimumOddsAmericanMax = 100000;
+
+export const calculatePromotionResponsePayloadDeadlineMax = 1500;
+
+export const calculatePromotionResponsePayloadWageringRequirementMax = 1500;
+
+export const calculatePromotionResponsePayloadExclusionsMax = 1500;
+
+export const calculatePromotionResponsePayloadApplicableCapCentsMin = 0;
+
+export const calculatePromotionResponsePayloadCapNotesMax = 1500;
+
+export const calculatePromotionResponsePayloadEvidenceOneQuoteMax = 800;
+
+export const calculatePromotionResponsePayloadEvidenceOneStartMin = 0;
+
+
+export const calculatePromotionResponsePayloadContradictionsItemDescriptionMax = 500;
+
+export const calculatePromotionResponsePayloadContradictionsItemSourceEvidenceItemQuoteMax = 800;
+
+export const calculatePromotionResponsePayloadContradictionsItemSourceEvidenceItemStartMin = 0;
+
+
+export const calculatePromotionResponsePayloadContradictionsItemSourceEvidenceMin = 2;
+export const calculatePromotionResponsePayloadContradictionsItemSourceEvidenceMax = 4;
+
+export const calculatePromotionResponsePayloadContradictionsMax = 30;
+
+export const calculatePromotionResponseReviewsItemPayloadAmountCentsMin = 0;
+
+export const calculatePromotionResponseReviewsItemPayloadQualifyingDepositCentsMin = 0;
+
+export const calculatePromotionResponseReviewsItemPayloadQualifyingStakeCentsMin = 0;
+
+export const calculatePromotionResponseReviewsItemPayloadMinimumOddsAmericanMin = -100000;
+export const calculatePromotionResponseReviewsItemPayloadMinimumOddsAmericanMax = 100000;
+
+export const calculatePromotionResponseReviewsItemPayloadDeadlineMax = 1500;
+
+export const calculatePromotionResponseReviewsItemPayloadWageringRequirementMax = 1500;
+
+export const calculatePromotionResponseReviewsItemPayloadExclusionsMax = 1500;
+
+export const calculatePromotionResponseReviewsItemPayloadApplicableCapCentsMin = 0;
+
+export const calculatePromotionResponseReviewsItemPayloadCapNotesMax = 1500;
+
+export const calculatePromotionResponseReviewsItemPayloadEvidenceOneQuoteMax = 800;
+
+export const calculatePromotionResponseReviewsItemPayloadEvidenceOneStartMin = 0;
+
+
+export const calculatePromotionResponseReviewsItemPayloadContradictionsItemDescriptionMax = 500;
+
+export const calculatePromotionResponseReviewsItemPayloadContradictionsItemSourceEvidenceItemQuoteMax = 800;
+
+export const calculatePromotionResponseReviewsItemPayloadContradictionsItemSourceEvidenceItemStartMin = 0;
+
+
+export const calculatePromotionResponseReviewsItemPayloadContradictionsItemSourceEvidenceMin = 2;
+export const calculatePromotionResponseReviewsItemPayloadContradictionsItemSourceEvidenceMax = 4;
+
+export const calculatePromotionResponseReviewsItemPayloadContradictionsMax = 30;
+
+export const calculatePromotionResponseCalculationOneInputsSportsbookOddsAmericanMin = -100000;
+export const calculatePromotionResponseCalculationOneInputsSportsbookOddsAmericanMax = 100000;
+
+
+export const calculatePromotionResponseCalculationOneInputsLedgerAccountIdMax = 120;
+
+
+
+
+export const CalculatePromotionResponse = zod.object({
+  "id": zod.uuid(),
+  "version": zod.int(),
+  "sourceText": zod.string().max(calculatePromotionResponseSourceTextMax),
+  "payload": zod.object({
+  "promotionType": zod.union([zod.literal('risk_free_bet'),zod.literal('bonus_bet'),zod.literal('deposit_match'),zod.literal('odds_boost'),zod.literal('other'),zod.literal(null)]).nullable(),
+  "amountCents": zod.int().min(calculatePromotionResponsePayloadAmountCentsMin).nullable(),
+  "qualifyingDepositCents": zod.int().min(calculatePromotionResponsePayloadQualifyingDepositCentsMin).nullable(),
+  "qualifyingStakeCents": zod.int().min(calculatePromotionResponsePayloadQualifyingStakeCentsMin).nullable(),
+  "minimumOddsAmerican": zod.int().min(calculatePromotionResponsePayloadMinimumOddsAmericanMin).max(calculatePromotionResponsePayloadMinimumOddsAmericanMax).nullable(),
+  "stakeReturn": zod.union([zod.literal('returned'),zod.literal('not_returned'),zod.literal(null)]).nullable(),
+  "optIn": zod.union([zod.literal('required'),zod.literal('not_required'),zod.literal(null)]).nullable(),
+  "deadline": zod.string().max(calculatePromotionResponsePayloadDeadlineMax).nullable(),
+  "wageringRequirement": zod.string().max(calculatePromotionResponsePayloadWageringRequirementMax).nullable(),
+  "exclusions": zod.string().max(calculatePromotionResponsePayloadExclusionsMax).nullable(),
+  "applicableCapCents": zod.int().min(calculatePromotionResponsePayloadApplicableCapCentsMin).nullable(),
+  "capNotes": zod.string().max(calculatePromotionResponsePayloadCapNotesMax).nullable(),
+  "evidence": zod.record(zod.string(), zod.union([zod.object({
+  "quote": zod.string().max(calculatePromotionResponsePayloadEvidenceOneQuoteMax),
+  "start": zod.int().min(calculatePromotionResponsePayloadEvidenceOneStartMin),
+  "end": zod.int().min(1)
+}),zod.null()])),
+  "contradictions": zod.array(zod.object({
+  "description": zod.string().max(calculatePromotionResponsePayloadContradictionsItemDescriptionMax),
+  "sourceEvidence": zod.array(zod.object({
+  "quote": zod.string().max(calculatePromotionResponsePayloadContradictionsItemSourceEvidenceItemQuoteMax),
+  "start": zod.int().min(calculatePromotionResponsePayloadContradictionsItemSourceEvidenceItemStartMin),
+  "end": zod.int().min(1)
+})).min(calculatePromotionResponsePayloadContradictionsItemSourceEvidenceMin).max(calculatePromotionResponsePayloadContradictionsItemSourceEvidenceMax)
+})).max(calculatePromotionResponsePayloadContradictionsMax)
+}),
+  "status": zod.enum(['draft', 'approved', 'rejected', 'archived']),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date(),
+  "reviews": zod.array(zod.object({
+  "id": zod.uuid(),
+  "version": zod.int(),
+  "decision": zod.enum(['approve', 'reject', 'archive']),
+  "payload": zod.object({
+  "promotionType": zod.union([zod.literal('risk_free_bet'),zod.literal('bonus_bet'),zod.literal('deposit_match'),zod.literal('odds_boost'),zod.literal('other'),zod.literal(null)]).nullable(),
+  "amountCents": zod.int().min(calculatePromotionResponseReviewsItemPayloadAmountCentsMin).nullable(),
+  "qualifyingDepositCents": zod.int().min(calculatePromotionResponseReviewsItemPayloadQualifyingDepositCentsMin).nullable(),
+  "qualifyingStakeCents": zod.int().min(calculatePromotionResponseReviewsItemPayloadQualifyingStakeCentsMin).nullable(),
+  "minimumOddsAmerican": zod.int().min(calculatePromotionResponseReviewsItemPayloadMinimumOddsAmericanMin).max(calculatePromotionResponseReviewsItemPayloadMinimumOddsAmericanMax).nullable(),
+  "stakeReturn": zod.union([zod.literal('returned'),zod.literal('not_returned'),zod.literal(null)]).nullable(),
+  "optIn": zod.union([zod.literal('required'),zod.literal('not_required'),zod.literal(null)]).nullable(),
+  "deadline": zod.string().max(calculatePromotionResponseReviewsItemPayloadDeadlineMax).nullable(),
+  "wageringRequirement": zod.string().max(calculatePromotionResponseReviewsItemPayloadWageringRequirementMax).nullable(),
+  "exclusions": zod.string().max(calculatePromotionResponseReviewsItemPayloadExclusionsMax).nullable(),
+  "applicableCapCents": zod.int().min(calculatePromotionResponseReviewsItemPayloadApplicableCapCentsMin).nullable(),
+  "capNotes": zod.string().max(calculatePromotionResponseReviewsItemPayloadCapNotesMax).nullable(),
+  "evidence": zod.record(zod.string(), zod.union([zod.object({
+  "quote": zod.string().max(calculatePromotionResponseReviewsItemPayloadEvidenceOneQuoteMax),
+  "start": zod.int().min(calculatePromotionResponseReviewsItemPayloadEvidenceOneStartMin),
+  "end": zod.int().min(1)
+}),zod.null()])),
+  "contradictions": zod.array(zod.object({
+  "description": zod.string().max(calculatePromotionResponseReviewsItemPayloadContradictionsItemDescriptionMax),
+  "sourceEvidence": zod.array(zod.object({
+  "quote": zod.string().max(calculatePromotionResponseReviewsItemPayloadContradictionsItemSourceEvidenceItemQuoteMax),
+  "start": zod.int().min(calculatePromotionResponseReviewsItemPayloadContradictionsItemSourceEvidenceItemStartMin),
+  "end": zod.int().min(1)
+})).min(calculatePromotionResponseReviewsItemPayloadContradictionsItemSourceEvidenceMin).max(calculatePromotionResponseReviewsItemPayloadContradictionsItemSourceEvidenceMax)
+})).max(calculatePromotionResponseReviewsItemPayloadContradictionsMax)
+}),
+  "reviewer": zod.string(),
+  "reviewedAt": zod.coerce.date()
+})),
+  "calculation": zod.union([zod.object({
+  "inputs": zod.object({
+  "sportsbookOddsAmerican": zod.int().min(calculatePromotionResponseCalculationOneInputsSportsbookOddsAmericanMin).max(calculatePromotionResponseCalculationOneInputsSportsbookOddsAmericanMax),
+  "comparisonId": zod.int().min(1).optional(),
+  "ledgerAccountId": zod.string().min(1).max(calculatePromotionResponseCalculationOneInputsLedgerAccountIdMax).optional(),
+  "capitalBudgetCents": zod.int().min(1).nullish()
+}),
+  "result": zod.record(zod.string(), zod.unknown()),
+  "calculatedAt": zod.coerce.date()
+}),zod.null()])
+})
+
+
+/**
  * @summary Tax preparation only, with explicit year and timezone; never a filed return
  */
 export const exportLedgerQueryYearMin = 2000;
@@ -439,7 +1608,11 @@ export const GetManualScanResponse = zod.object({
   "creditsReserved": zod.int(),
   "tokensLimit": zod.int(),
   "tokensUsed": zod.int(),
-  "tokensReserved": zod.int()
+  "tokensReserved": zod.int(),
+  "estimatedCostPerCallMicros": zod.int().optional(),
+  "estimatedCostLimitMicros": zod.int().optional(),
+  "estimatedCostUsedMicros": zod.int().optional(),
+  "estimatedCostReservedMicros": zod.int().optional()
 }))
 }).describe('Locally recorded spending allowances shared by every scan entry point. Not a provider invoice cap; spending outside this scanner is not counted.'),zod.null()]).optional().describe('Shared limits for dashboard, command-line and continuous scans. Optional for older controllers.'),
   "authorized": zod.boolean(),
@@ -517,7 +1690,11 @@ export const StartManualScanResponse = zod.object({
   "creditsReserved": zod.int(),
   "tokensLimit": zod.int(),
   "tokensUsed": zod.int(),
-  "tokensReserved": zod.int()
+  "tokensReserved": zod.int(),
+  "estimatedCostPerCallMicros": zod.int().optional(),
+  "estimatedCostLimitMicros": zod.int().optional(),
+  "estimatedCostUsedMicros": zod.int().optional(),
+  "estimatedCostReservedMicros": zod.int().optional()
 }))
 }).describe('Locally recorded spending allowances shared by every scan entry point. Not a provider invoice cap; spending outside this scanner is not counted.'),zod.null()]).optional().describe('Shared limits for dashboard, command-line and continuous scans. Optional for older controllers.'),
   "authorized": zod.boolean(),

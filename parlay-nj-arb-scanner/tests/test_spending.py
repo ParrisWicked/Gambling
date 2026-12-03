@@ -295,7 +295,9 @@ class SpendingTests(unittest.TestCase):
         with self.assertRaisesRegex(BudgetBlocked, "disabled"):
             reserve_request(self.conn, "gemini", tokens=100)
         with patch.dict(os.environ, {"ARB_GEMINI_MONTHLY_REQUEST_LIMIT": "2",
-                                     "ARB_GEMINI_MONTHLY_TOKEN_LIMIT": "1000"}):
+                                     "ARB_GEMINI_MONTHLY_TOKEN_LIMIT": "1000",
+                                     "ARB_GEMINI_MONTHLY_ESTIMATED_COST_MICROS": "1000000",
+                                     "ARB_GEMINI_ESTIMATED_COST_MICROS_PER_CALL": "10000"}):
             with self.assertRaises(BudgetBlocked):  # still needs reconciliation
                 reserve_request(self.conn, "gemini", tokens=100)
             self.conn.execute("""INSERT INTO spend_reconciliations(provider,recorded,observed,month,requests,
@@ -305,6 +307,16 @@ class SpendingTests(unittest.TestCase):
             reserve_request(self.conn, "gemini", tokens=600)
             with self.assertRaisesRegex(BudgetBlocked, "active|uncertain"):
                 reserve_request(self.conn, "gemini", tokens=600)
+
+    def test_gemini_requires_a_positive_per_call_cost_estimate(self):
+        with patch.dict(os.environ, {"ARB_GEMINI_MONTHLY_REQUEST_LIMIT": "2",
+                                     "ARB_GEMINI_MONTHLY_TOKEN_LIMIT": "1000",
+                                     "ARB_GEMINI_MONTHLY_ESTIMATED_COST_MICROS": "1000000",
+                                     "ARB_GEMINI_ESTIMATED_COST_MICROS_PER_CALL": "0"}):
+            status = provider_status(self.conn, "gemini", self.now)
+        self.assertTrue(status["blocked"])
+        self.assertEqual(status["state"], "disabled")
+        self.assertIn("per-call cost estimate", status["message"])
 
     def test_previous_schema_upgrades_and_stays_blocked(self):
         path = os.path.join(self.temp.name, "old.db")

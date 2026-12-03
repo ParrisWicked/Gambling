@@ -39,6 +39,13 @@ import type {
   LedgerSnapshot,
   ManualScanInput,
   ManualScanStatus,
+  PromotionCalculationInput,
+  PromotionCollection,
+  PromotionExtractionInput,
+  PromotionInput,
+  PromotionRecord,
+  PromotionReviewInput,
+  PromotionUpdate,
   ScannerDashboard,
   ScannerError,
   SettlementReview,
@@ -259,6 +266,551 @@ export const useCommandLedger = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getCommandLedgerMutationOptions(options), queryClient);
+    }
+
+export const getGetPromotionsUrl = () => {
+
+
+
+
+  return `/api/scanner/promotions`
+}
+
+/**
+ * @summary Read owner promotion drafts, reviews, estimates and shared provider limits
+ */
+export const getPromotions = async ( options?: Parameters<typeof customFetch>[1]): Promise<PromotionCollection> => {
+
+  return customFetch<PromotionCollection>(getGetPromotionsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPromotionsQueryKey = () => {
+    return [
+    `/api/scanner/promotions`
+    ] as const;
+    }
+
+
+export const getGetPromotionsQueryOptions = <TData = Awaited<ReturnType<typeof getPromotions>>, TError = ErrorType<void>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPromotions>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPromotionsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPromotions>>> = ({ signal }) => getPromotions({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPromotions>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPromotionsQueryResult = NonNullable<Awaited<ReturnType<typeof getPromotions>>>
+export type GetPromotionsQueryError = ErrorType<void>
+
+
+export function useGetPromotions<TData = Awaited<ReturnType<typeof getPromotions>>, TError = ErrorType<void>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPromotions>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPromotions>>,
+          TError,
+          Awaited<ReturnType<typeof getPromotions>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPromotions<TData = Awaited<ReturnType<typeof getPromotions>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPromotions>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPromotions>>,
+          TError,
+          Awaited<ReturnType<typeof getPromotions>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPromotions<TData = Awaited<ReturnType<typeof getPromotions>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPromotions>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Read owner promotion drafts, reviews, estimates and shared provider limits
+ */
+
+export function useGetPromotions<TData = Awaited<ReturnType<typeof getPromotions>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPromotions>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPromotionsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreatePromotionUrl = () => {
+
+
+
+
+  return `/api/scanner/promotions`
+}
+
+/**
+ * @summary Save original promotion terms as a manual draft
+ */
+export const createPromotion = async (promotionInput: PromotionInput, options?: Parameters<typeof customFetch>[1]): Promise<PromotionRecord> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<PromotionRecord>(getCreatePromotionUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(promotionInput)
+  }
+);}
+
+
+
+
+
+export const getCreatePromotionMutationKey = () => ['createPromotion'] as const;
+
+export const getCreatePromotionMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createPromotion>>, TError,CreatePromotionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createPromotion>>, TError,CreatePromotionMutationVariables, TContext> => {
+
+const mutationKey = getCreatePromotionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createPromotion>>, CreatePromotionMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createPromotion(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreatePromotionMutationResult = NonNullable<Awaited<ReturnType<typeof createPromotion>>>
+    export type CreatePromotionMutationBody = BodyType<PromotionInput>
+    export type CreatePromotionMutationError = ErrorType<void>
+    export type CreatePromotionMutationVariables = {data: BodyType<PromotionInput>}
+
+    /**
+ * @summary Save original promotion terms as a manual draft
+ */
+export const useCreatePromotion = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createPromotion>>, TError,CreatePromotionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createPromotion>>,
+        TError,
+        CreatePromotionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreatePromotionMutationOptions(options), queryClient);
+    }
+
+export const getUpdatePromotionUrl = (promotionId: string,) => {
+
+
+
+
+  return `/api/scanner/promotions/${promotionId}`
+}
+
+/**
+ * @summary Save a versioned manual review edit and invalidate earlier approval
+ */
+export const updatePromotion = async (promotionId: string,
+    promotionUpdate: PromotionUpdate, options?: Parameters<typeof customFetch>[1]): Promise<PromotionRecord> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<PromotionRecord>(getUpdatePromotionUrl(promotionId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(promotionUpdate)
+  }
+);}
+
+
+
+
+
+export const getUpdatePromotionMutationKey = () => ['updatePromotion'] as const;
+
+export const getUpdatePromotionMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updatePromotion>>, TError,UpdatePromotionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updatePromotion>>, TError,UpdatePromotionMutationVariables, TContext> => {
+
+const mutationKey = getUpdatePromotionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updatePromotion>>, UpdatePromotionMutationVariables> = (props) => {
+          const {promotionId,data} = props ?? {};
+
+          return  updatePromotion(promotionId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdatePromotionMutationResult = NonNullable<Awaited<ReturnType<typeof updatePromotion>>>
+    export type UpdatePromotionMutationBody = BodyType<PromotionUpdate>
+    export type UpdatePromotionMutationError = ErrorType<void>
+    export type UpdatePromotionMutationVariables = {promotionId: string;data: BodyType<PromotionUpdate>}
+
+    /**
+ * @summary Save a versioned manual review edit and invalidate earlier approval
+ */
+export const useUpdatePromotion = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updatePromotion>>, TError,UpdatePromotionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updatePromotion>>,
+        TError,
+        UpdatePromotionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdatePromotionMutationOptions(options), queryClient);
+    }
+
+export const getExtractPromotionUrl = (promotionId: string,) => {
+
+
+
+
+  return `/api/scanner/promotions/${promotionId}/extract`
+}
+
+/**
+ * @summary Deliberately reserve shared Gemini usage and extract saved terms
+ */
+export const extractPromotion = async (promotionId: string,
+    promotionExtractionInput: PromotionExtractionInput, options?: Parameters<typeof customFetch>[1]): Promise<PromotionRecord> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<PromotionRecord>(getExtractPromotionUrl(promotionId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(promotionExtractionInput)
+  }
+);}
+
+
+
+
+
+export const getExtractPromotionMutationKey = () => ['extractPromotion'] as const;
+
+export const getExtractPromotionMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof extractPromotion>>, TError,ExtractPromotionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof extractPromotion>>, TError,ExtractPromotionMutationVariables, TContext> => {
+
+const mutationKey = getExtractPromotionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof extractPromotion>>, ExtractPromotionMutationVariables> = (props) => {
+          const {promotionId,data} = props ?? {};
+
+          return  extractPromotion(promotionId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ExtractPromotionMutationResult = NonNullable<Awaited<ReturnType<typeof extractPromotion>>>
+    export type ExtractPromotionMutationBody = BodyType<PromotionExtractionInput>
+    export type ExtractPromotionMutationError = ErrorType<void>
+    export type ExtractPromotionMutationVariables = {promotionId: string;data: BodyType<PromotionExtractionInput>}
+
+    /**
+ * @summary Deliberately reserve shared Gemini usage and extract saved terms
+ */
+export const useExtractPromotion = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof extractPromotion>>, TError,ExtractPromotionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof extractPromotion>>,
+        TError,
+        ExtractPromotionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getExtractPromotionMutationOptions(options), queryClient);
+    }
+
+export const getReviewPromotionUrl = (promotionId: string,) => {
+
+
+
+
+  return `/api/scanner/promotions/${promotionId}/review`
+}
+
+/**
+ * @summary Approve, reject, or archive a specific promotion version
+ */
+export const reviewPromotion = async (promotionId: string,
+    promotionReviewInput: PromotionReviewInput, options?: Parameters<typeof customFetch>[1]): Promise<PromotionRecord> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<PromotionRecord>(getReviewPromotionUrl(promotionId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(promotionReviewInput)
+  }
+);}
+
+
+
+
+
+export const getReviewPromotionMutationKey = () => ['reviewPromotion'] as const;
+
+export const getReviewPromotionMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviewPromotion>>, TError,ReviewPromotionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof reviewPromotion>>, TError,ReviewPromotionMutationVariables, TContext> => {
+
+const mutationKey = getReviewPromotionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reviewPromotion>>, ReviewPromotionMutationVariables> = (props) => {
+          const {promotionId,data} = props ?? {};
+
+          return  reviewPromotion(promotionId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReviewPromotionMutationResult = NonNullable<Awaited<ReturnType<typeof reviewPromotion>>>
+    export type ReviewPromotionMutationBody = BodyType<PromotionReviewInput>
+    export type ReviewPromotionMutationError = ErrorType<void>
+    export type ReviewPromotionMutationVariables = {promotionId: string;data: BodyType<PromotionReviewInput>}
+
+    /**
+ * @summary Approve, reject, or archive a specific promotion version
+ */
+export const useReviewPromotion = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviewPromotion>>, TError,ReviewPromotionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof reviewPromotion>>,
+        TError,
+        ReviewPromotionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReviewPromotionMutationOptions(options), queryClient);
+    }
+
+export const getCalculatePromotionUrl = (promotionId: string,) => {
+
+
+
+
+  return `/api/scanner/promotions/${promotionId}/calculate`
+}
+
+/**
+ * @summary Calculate a supported promotion with deterministic Python arithmetic
+ */
+export const calculatePromotion = async (promotionId: string,
+    promotionCalculationInput: PromotionCalculationInput, options?: Parameters<typeof customFetch>[1]): Promise<PromotionRecord> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<PromotionRecord>(getCalculatePromotionUrl(promotionId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(promotionCalculationInput)
+  }
+);}
+
+
+
+
+
+export const getCalculatePromotionMutationKey = () => ['calculatePromotion'] as const;
+
+export const getCalculatePromotionMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof calculatePromotion>>, TError,CalculatePromotionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof calculatePromotion>>, TError,CalculatePromotionMutationVariables, TContext> => {
+
+const mutationKey = getCalculatePromotionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof calculatePromotion>>, CalculatePromotionMutationVariables> = (props) => {
+          const {promotionId,data} = props ?? {};
+
+          return  calculatePromotion(promotionId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CalculatePromotionMutationResult = NonNullable<Awaited<ReturnType<typeof calculatePromotion>>>
+    export type CalculatePromotionMutationBody = BodyType<PromotionCalculationInput>
+    export type CalculatePromotionMutationError = ErrorType<void>
+    export type CalculatePromotionMutationVariables = {promotionId: string;data: BodyType<PromotionCalculationInput>}
+
+    /**
+ * @summary Calculate a supported promotion with deterministic Python arithmetic
+ */
+export const useCalculatePromotion = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof calculatePromotion>>, TError,CalculatePromotionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof calculatePromotion>>,
+        TError,
+        CalculatePromotionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCalculatePromotionMutationOptions(options), queryClient);
     }
 
 export const getExportLedgerUrl = (params: ExportLedgerParams,) => {

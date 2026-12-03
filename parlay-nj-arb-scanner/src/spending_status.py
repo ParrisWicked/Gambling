@@ -40,7 +40,11 @@ def settings():
         },
         "gemini": {
             "requests": _setting("ARB_GEMINI_MONTHLY_REQUEST_LIMIT", 0),
-            "credits": 0, "tokens": _setting("ARB_GEMINI_MONTHLY_TOKEN_LIMIT", 0),
+            # Gemini's existing generic "credits" ledger column stores owner-
+            # configured estimated micro-USD, not Replit's actual credit bill.
+            "credits": _setting("ARB_GEMINI_MONTHLY_ESTIMATED_COST_MICROS", 0),
+            "tokens": _setting("ARB_GEMINI_MONTHLY_TOKEN_LIMIT", 0),
+            "estimated_cost_per_call_micros": _setting("ARB_GEMINI_ESTIMATED_COST_MICROS_PER_CALL", 0),
         },
     }
 
@@ -75,16 +79,28 @@ def checkpoint(conn, provider):
 def provider_status(conn, provider, now, config=None):
     config = config or settings()
     limits = config[provider]
-    enabled = limits["requests"] > 0 and limits["credits" if provider == "parlay" else "tokens"] > 0
+    enabled = (
+        limits["requests"] > 0 and limits["credits"] > 0
+        and (provider == "parlay" or (
+            limits["tokens"] > 0 and limits["estimated_cost_per_call_micros"] > 0
+        ))
+    )
     result = dict(provider=provider, enabled=enabled, month=month(now),
                   state="reconcile" if enabled else "disabled", blocked=True,
                   message="Verify current provider records and reconcile this UTC month before spending." if enabled else
-                          "Provider spending is disabled by its monthly limits. No AI integration is enabled here.",
+                          ("Gemini spending is disabled until monthly request/token/cost limits and a per-call cost estimate are configured."
+                           if provider == "gemini" else
+                           "Provider spending is disabled by its monthly limits."),
                   reconciledAt=None)
     for unit in ("requests", "credits", "tokens"):
         result[unit + "Limit"] = limits[unit]
         result[unit + "Used"] = 0
         result[unit + "Reserved"] = 0
+    if provider == "gemini":
+        result["estimatedCostPerCallMicros"] = limits["estimated_cost_per_call_micros"]
+        result["estimatedCostLimitMicros"] = limits["credits"]
+        result["estimatedCostUsedMicros"] = 0
+        result["estimatedCostReservedMicros"] = 0
     if not has_schema(conn):
         return result
     cp = checkpoint(conn, provider)
@@ -93,21 +109,33 @@ def provider_status(conn, provider, now, config=None):
     counts = conn.execute("""SELECT COUNT(*),COALESCE(SUM(COALESCE(actual_credits,credits)),0),
         COALESCE(SUM(COALESCE(actual_tokens,tokens)),0) FROM spend_requests
         WHERE provider=? AND created>=?""", (provider, since)).fetchone()
-    for unit, value in zip(("requests", "credits", "tokens"), counts):
-        result[unit + "Used"] = value + (cp[unit] if cp and cp["month"] == month(now) else 0)
+    reserved = (0, 0, 0)
+    if provider == "gemini":
+        reserved = conn.execute("""SELECT COUNT(*),COALESCE(SUM(credits),0),COALESCE(SUM(tokens),0)
+            FROM spend_requests WHERE provider=? AND created>=? AND state='in_flight'""",
+            (provider, since)).fetchone()
+    for unit, value, active in zip(("requests", "credits", "tokens"), counts, reserved):
+        result[unit + "Used"] = value - active + (cp[unit] if cp and cp["month"] == month(now) else 0)
+        result[unit + "Reserved"] = active
     if provider == "parlay":
         for scan in conn.execute("SELECT id,requests_reserved,credits_reserved FROM spend_scans WHERE state IN ('queued','running')"):
             used = conn.execute("""SELECT COUNT(*),COALESCE(SUM(COALESCE(actual_credits,credits)),0)
                 FROM spend_requests WHERE scan_id=?""", (scan[0],)).fetchone()
             result["requestsReserved"] += max(0, scan[1] - used[0])
             result["creditsReserved"] += max(0, scan[2] - used[1])
+    if provider == "gemini":
+        result["estimatedCostUsedMicros"] = result["creditsUsed"]
+        result["estimatedCostReservedMicros"] = result["creditsReserved"]
     if not enabled:
         return result
     if not cp or cp["month"] != month(now) or cp["observed"] <= restore_time(conn):
         return result
     result["reconciledAt"] = iso(cp["observed"])
-    unresolved = conn.execute("""SELECT 1 FROM spend_requests WHERE provider=? AND created>=?
-        AND state IN ('in_flight','uncertain') LIMIT 1""", (provider, cp["recorded"])).fetchone()
+    states = "('in_flight','uncertain','failed')" if provider == "gemini" else "('in_flight','uncertain')"
+    unresolved = conn.execute(
+        f"""SELECT 1 FROM spend_requests WHERE provider=? AND created>=?
+            AND state IN {states} LIMIT 1""", (provider, cp["recorded"])
+    ).fetchone()
     if unresolved:
         result.update(state="uncertain", message="A provider request is active or its final spending is uncertain. Reconcile after it has ended.")
         return result

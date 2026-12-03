@@ -42,6 +42,135 @@ paths:
         "401": { description: Sign in required }
         "403": { description: Owner required }
         "503": { description: Store unavailable }
+  /scanner/promotions:
+    get:
+      operationId: getPromotions
+      summary: Read owner promotion drafts, reviews, estimates and shared provider limits
+      responses:
+        "200":
+          description: SQLite-backed private promotion records
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PromotionCollection" }
+        "401": { description: Sign-in required }
+        "403": { description: Verified owner required }
+        "503": { description: Promotion store unavailable }
+    post:
+      operationId: createPromotion
+      summary: Save original promotion terms as a manual draft
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PromotionInput" }
+      responses:
+        "201":
+          description: New unreviewed draft
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PromotionRecord" }
+        "400": { description: Invalid or oversized promotion terms }
+        "401": { description: Sign-in required }
+        "403": { description: Verified owner required }
+        "503": { description: Promotion store unavailable }
+  /scanner/promotions/{promotionId}:
+    patch:
+      operationId: updatePromotion
+      summary: Save a versioned manual review edit and invalidate earlier approval
+      parameters:
+        - in: path
+          name: promotionId
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PromotionUpdate" }
+      responses:
+        "200":
+          description: Updated draft, no longer approved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PromotionRecord" }
+        "400": { description: "Invalid version, field, or source evidence" }
+        "401": { description: Sign-in required }
+        "403": { description: Verified owner required }
+        "503": { description: Promotion store unavailable }
+  /scanner/promotions/{promotionId}/extract:
+    post:
+      operationId: extractPromotion
+      summary: Deliberately reserve shared Gemini usage and extract saved terms
+      parameters:
+        - in: path
+          name: promotionId
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PromotionExtractionInput" }
+      responses:
+        "200":
+          description: Evidence-validated draft; approval remains a separate owner action
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PromotionRecord" }
+        "400": { description: Invalid or unconfirmed extraction request }
+        "401": { description: Sign-in required }
+        "403": { description: Verified owner required }
+        "409": { description: Duplicate request or shared budget blocked }
+        "502": { description: Gemini output failed server-side evidence validation }
+        "503": { description: Gemini or promotion store unavailable }
+  /scanner/promotions/{promotionId}/review:
+    post:
+      operationId: reviewPromotion
+      summary: Approve, reject, or archive a specific promotion version
+      parameters:
+        - in: path
+          name: promotionId
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PromotionReviewInput" }
+      responses:
+        "200":
+          description: Immutable review record and current promotion state
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PromotionRecord" }
+        "400": { description: "Incomplete, contradictory, or stale review version" }
+        "401": { description: Sign-in required }
+        "403": { description: Verified owner required }
+        "503": { description: Promotion store unavailable }
+  /scanner/promotions/{promotionId}/calculate:
+    post:
+      operationId: calculatePromotion
+      summary: Calculate a supported promotion with deterministic Python arithmetic
+      parameters:
+        - in: path
+          name: promotionId
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PromotionCalculationInput" }
+      responses:
+        "200":
+          description: Versioned deterministic result or unsupported-type explanation
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PromotionRecord" }
+        "400": { description: "Invalid inputs, stale version, or unapproved promotion" }
+        "401": { description: Sign-in required }
+        "403": { description: Verified owner required }
+        "503": { description: Calculator or store unavailable }
   /export/ledger:
     get:
       operationId: exportLedger
@@ -504,6 +633,10 @@ components:
         tokensLimit: { type: integer }
         tokensUsed: { type: integer }
         tokensReserved: { type: integer }
+        estimatedCostPerCallMicros: { type: integer }
+        estimatedCostLimitMicros: { type: integer }
+        estimatedCostUsedMicros: { type: integer }
+        estimatedCostReservedMicros: { type: integer }
     ManualScanJob:
       type: object
       required: [id, state, startedAt, finishedAt, message]
@@ -831,6 +964,133 @@ components:
         scans:
           type: array
           items: { $ref: "#/components/schemas/SheetValues" }
+    PromotionEvidence:
+      type: object
+      required: [quote, start, end]
+      properties:
+        quote: { type: string, maxLength: 800 }
+        start: { type: integer, minimum: 0 }
+        end: { type: integer, minimum: 1 }
+    PromotionPayload:
+      type: object
+      required: [promotionType, amountCents, qualifyingDepositCents, qualifyingStakeCents, minimumOddsAmerican, stakeReturn, optIn, deadline, wageringRequirement, exclusions, applicableCapCents, capNotes, evidence, contradictions]
+      properties:
+        promotionType: { type: ["string", "null"], enum: [risk_free_bet, bonus_bet, deposit_match, odds_boost, other, null] }
+        amountCents: { type: ["integer", "null"], minimum: 0 }
+        qualifyingDepositCents: { type: ["integer", "null"], minimum: 0 }
+        qualifyingStakeCents: { type: ["integer", "null"], minimum: 0 }
+        minimumOddsAmerican: { type: ["integer", "null"], minimum: -100000, maximum: 100000 }
+        stakeReturn: { type: ["string", "null"], enum: [returned, not_returned, null] }
+        optIn: { type: ["string", "null"], enum: [required, not_required, null] }
+        deadline: { type: ["string", "null"], maxLength: 1500 }
+        wageringRequirement: { type: ["string", "null"], maxLength: 1500 }
+        exclusions: { type: ["string", "null"], maxLength: 1500 }
+        applicableCapCents: { type: ["integer", "null"], minimum: 0 }
+        capNotes: { type: ["string", "null"], maxLength: 1500 }
+        evidence:
+          type: object
+          additionalProperties:
+            oneOf:
+              - { $ref: "#/components/schemas/PromotionEvidence" }
+              - { type: "null" }
+        contradictions:
+          type: array
+          maxItems: 30
+          items: { $ref: "#/components/schemas/PromotionContradiction" }
+    PromotionContradiction:
+      type: object
+      required: [description, sourceEvidence]
+      properties:
+        description: { type: string, maxLength: 500 }
+        sourceEvidence:
+          type: array
+          minItems: 2
+          maxItems: 4
+          items: { $ref: "#/components/schemas/PromotionEvidence" }
+    PromotionInput:
+      type: object
+      required: [sourceText]
+      properties:
+        sourceText: { type: string, maxLength: 20000 }
+    PromotionUpdate:
+      type: object
+      required: [version, sourceText, payload]
+      properties:
+        version: { type: integer, minimum: 1 }
+        sourceText: { type: string, maxLength: 20000 }
+        payload: { $ref: "#/components/schemas/PromotionPayload" }
+    PromotionExtractionInput:
+      type: object
+      required: [version, requestId, confirmAiUse]
+      properties:
+        version: { type: integer, minimum: 1 }
+        requestId: { type: string, format: uuid }
+        confirmAiUse: { type: boolean, enum: [true] }
+    PromotionReviewInput:
+      type: object
+      required: [version, decision]
+      properties:
+        version: { type: integer, minimum: 1 }
+        decision: { type: string, enum: [approve, reject, archive] }
+    PromotionCalculationParameters:
+      type: object
+      required: [sportsbookOddsAmerican]
+      properties:
+        sportsbookOddsAmerican: { type: integer, minimum: -100000, maximum: 100000, not: { const: 0 } }
+        comparisonId: { type: integer, minimum: 1 }
+        ledgerAccountId: { type: string, minLength: 1, maxLength: 120 }
+        capitalBudgetCents: { type: ["integer", "null"], minimum: 1 }
+    PromotionCalculationInput:
+      type: object
+      required: [version, inputs]
+      properties:
+        version: { type: integer, minimum: 1 }
+        inputs: { $ref: "#/components/schemas/PromotionCalculationParameters" }
+    PromotionReview:
+      type: object
+      required: [id, version, decision, payload, reviewer, reviewedAt]
+      properties:
+        id: { type: string, format: uuid }
+        version: { type: integer }
+        decision: { type: string, enum: [approve, reject, archive] }
+        payload: { $ref: "#/components/schemas/PromotionPayload" }
+        reviewer: { type: string }
+        reviewedAt: { type: string, format: date-time }
+    PromotionCalculation:
+      type: object
+      required: [inputs, result, calculatedAt]
+      properties:
+        inputs: { $ref: "#/components/schemas/PromotionCalculationParameters" }
+        result:
+          type: object
+          additionalProperties: true
+        calculatedAt: { type: string, format: date-time }
+    PromotionRecord:
+      type: object
+      required: [id, version, sourceText, payload, status, createdAt, updatedAt, reviews, calculation]
+      properties:
+        id: { type: string, format: uuid }
+        version: { type: integer }
+        sourceText: { type: string, maxLength: 20000 }
+        payload: { $ref: "#/components/schemas/PromotionPayload" }
+        status: { type: string, enum: [draft, approved, rejected, archived] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        reviews:
+          type: array
+          items: { $ref: "#/components/schemas/PromotionReview" }
+        calculation:
+          oneOf:
+            - { $ref: "#/components/schemas/PromotionCalculation" }
+            - { type: "null" }
+    PromotionCollection:
+      type: object
+      required: [promotions, budget]
+      properties:
+        promotions:
+          type: array
+          items: { $ref: "#/components/schemas/PromotionRecord" }
+        budget: { $ref: "#/components/schemas/BudgetStatus" }
     ScannerLeg:
       type: object
       required: [book, side, price, point, stake]

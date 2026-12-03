@@ -15,14 +15,16 @@ per-sport bounds.
 | Credits reserved per request | `ARB_PARLAY_CREDITS_PER_REQUEST` (2) | A scan reserves one request per sport and `max(ARB_SCAN_ESTIMATED_CREDITS, sports × this)` credits before starting. |
 | Monthly ParlayAPI requests / credits | `ARB_PARLAY_MONTHLY_REQUEST_LIMIT` (120) / `ARB_PARLAY_MONTHLY_CREDIT_LIMIT` (240) | UTC calendar month. A scan is refused if its whole reservation would not fit. `0` disables paid scans. |
 | Saved-balance reserve | `ARB_CREDIT_RESERVE`, `ARB_CREDIT_MAX_AGE_SECONDS` | Checked at admission and again before every request. |
-| Future AI extraction | `ARB_GEMINI_MONTHLY_REQUEST_LIMIT`, `ARB_GEMINI_MONTHLY_TOKEN_LIMIT` (0) | Disabled. The reservation interface exists; no AI calls are made. |
+| Gemini monthly requests / tokens | `ARB_GEMINI_MONTHLY_REQUEST_LIMIT`, `ARB_GEMINI_MONTHLY_TOKEN_LIMIT` (0) | Both default to 0; Gemini remains disabled until explicitly configured. |
+| Gemini estimated cost | `ARB_GEMINI_ESTIMATED_COST_MICROS_PER_CALL`, `ARB_GEMINI_MONTHLY_ESTIMATED_COST_MICROS` (0) | Owner-configured estimate in USD millionths, reserved in the same SQLite spending ledger. This is not Replit's invoice or an invoice cap. |
 
 Each request is written to the ledger as `in_flight` **before** the network
 call and settled afterwards (no write transaction is held during I/O):
 
-- Success records the provider's reported cost and remaining balance.
-- An error or timeout is recorded as `failed`; its reserved credits still count,
-  the rest of the scan stops, and the saved balance is treated as unverified.
+- Success records provider-reported usage where available; Gemini records the
+  configured estimated cost because it does not return an invoice amount.
+- An error or timeout is recorded as `failed`; its reserved allowance remains,
+  and provider usage must be reconciled before spending again.
 - A process that dies mid-request leaves `uncertain` spending, which blocks the
   provider until you reconcile.
 - The SDK keeps the previous response's quota after a failure; the guard clears
@@ -48,13 +50,20 @@ provider as well if they offer one.
 4. Continuous mode is bounded by the same daily limit; raise
    `ARB_SCAN_DAILY_LIMIT` deliberately if you want more frequent scans.
 
-## Reconciliation (required before paid scans)
+## Reconciliation (required before paid provider requests)
 
 Paid scans are blocked until you record usage you have verified yourself:
 
 - on first use after upgrading,
 - after restoring any backup (older history cannot prove recent spending),
 - after a request ends `uncertain`, or after a failure leaves the balance unverified.
+
+Gemini extraction is similarly blocked until the owner sets positive monthly
+request, token, and estimated-cost limits and reconciles current-month usage.
+For Gemini, `--credits-used` records the owner's estimated-cost total in USD
+millionths; `--tokens-used` records Gemini tokens. Check the current model
+pricing and Replit AI Integrations billing before choosing an estimate. These
+local estimates do not measure Replit credits or spending outside this app.
 
 Nothing ever queries your balance automatically. Steps:
 
