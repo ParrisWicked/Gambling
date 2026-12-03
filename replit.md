@@ -49,7 +49,7 @@ _Populate as you build — non-obvious choices a reader couldn't infer from the 
 
 ## User preferences
 
-_Populate as you build — explicit user instructions worth remembering across sessions._
+- Choose the best option yourself instead of asking, and let queued tasks start automatically.
 
 ## Gotchas
 
