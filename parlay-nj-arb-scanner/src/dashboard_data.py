@@ -14,6 +14,7 @@ from .arb_alert_bot import (
     MAX_QUOTE_AGE_SECONDS, DEDUP_WINDOW_MINUTES, SCHEMA_VERSION,
     _as_utc_datetime, _safe_error, runtime_path,
 )
+from .cross_platform_data import read_cross_platform
 
 
 def read_dashboard(db_path: str | None = None, now: datetime | None = None) -> dict:
@@ -39,6 +40,7 @@ def read_dashboard(db_path: str | None = None, now: datetime | None = None) -> d
             "observationOnly": True,
             "scanCommand": "cd parlay-nj-arb-scanner && python src/arb_alert_bot.py --once --no-alerts",
         },
+        **read_cross_platform(now=now),
     }
     if not result["hasDatabase"]:
         return result
@@ -49,7 +51,7 @@ def read_dashboard(db_path: str | None = None, now: datetime | None = None) -> d
         version = conn.execute(
             "SELECT value FROM schema_meta WHERE key='schema_version'"
         ).fetchone()
-        if version is None or int(version[0]) != SCHEMA_VERSION:
+        if version is None or not 2 <= int(version[0]) <= SCHEMA_VERSION:
             raise RuntimeError("Run the updated scanner once to migrate its database.")
         totals = conn.execute(
             """SELECT COUNT(*) AS runs, COALESCE(SUM(events_found),0) AS events,
@@ -100,6 +102,7 @@ def read_dashboard(db_path: str | None = None, now: datetime | None = None) -> d
                 "netIfAWins": arb["net_if_a_wins"], "netIfBWins": arb["net_if_b_wins"],
                 "legA": _leg(arb, "a"), "legB": _leg(arb, "b"),
             })
+        result.update(read_cross_platform(conn, now))
         return result
     finally:
         conn.close()

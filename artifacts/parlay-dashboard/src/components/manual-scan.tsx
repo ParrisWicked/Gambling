@@ -111,6 +111,8 @@ export function ManualScan() {
               Exact credit cost depends on ParlayAPI billing. The attempt counts toward the
               15-minute cooldown and three-attempt rolling daily limit. No Discord messages
               will be sent, no continuous scans will start, and no wagers will be placed.
+              It also reads public Kalshi NBA/NHL game-winner data (no Kalshi account or trading key)
+              to save observation-only hedge comparisons; no Kalshi orders are placed.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <label className="flex items-start gap-2 text-sm">

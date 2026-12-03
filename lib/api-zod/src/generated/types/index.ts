@@ -7,6 +7,17 @@
  */
 
 export * from './healthStatus';
+export * from './hedgeCalculation';
+export * from './hedgeCalculationInput';
+export * from './hedgeCalculationQuoteStatus';
+export * from './hedgeComparison';
+export * from './hedgeComparisonClassification';
+export * from './hedgeComparisonContractSide';
+export * from './hedgeComparisonQuoteStatus';
+export * from './hedgeComparisonSettlementStatus';
+export * from './hedgeSizing';
+export * from './kalshiScanRun';
+export * from './kalshiStatus';
 export * from './manualScanInput';
 export * from './manualScanJob';
 export * from './manualScanJobState';

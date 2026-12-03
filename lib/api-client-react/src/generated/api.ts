@@ -26,6 +26,8 @@ import type {
 
 import type {
   HealthStatus,
+  HedgeCalculation,
+  HedgeCalculationInput,
   ManualScanInput,
   ManualScanStatus,
   ScannerDashboard,
@@ -58,6 +60,95 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getCalculateScannerHedgeUrl = () => {
+
+
+
+
+  return `/api/scanner/hedges/calculate`
+}
+
+/**
+ * Owner-only, read-only calculation. May use stale snapshots; response explicitly identifies quote status. Never contacts Kalshi or ParlayAPI.
+ * @summary Calculate a hedge from a saved snapshot without scanning or trading
+ */
+export const calculateScannerHedge = async (hedgeCalculationInput: HedgeCalculationInput, options?: Parameters<typeof customFetch>[1]): Promise<HedgeCalculation> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<HedgeCalculation>(getCalculateScannerHedgeUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(hedgeCalculationInput)
+  }
+);}
+
+
+
+
+
+export const getCalculateScannerHedgeMutationKey = () => ['calculateScannerHedge'] as const;
+
+export const getCalculateScannerHedgeMutationOptions = <TError = ErrorType<ScannerError | void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof calculateScannerHedge>>, TError,CalculateScannerHedgeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof calculateScannerHedge>>, TError,CalculateScannerHedgeMutationVariables, TContext> => {
+
+const mutationKey = getCalculateScannerHedgeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof calculateScannerHedge>>, CalculateScannerHedgeMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  calculateScannerHedge(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CalculateScannerHedgeMutationResult = NonNullable<Awaited<ReturnType<typeof calculateScannerHedge>>>
+    export type CalculateScannerHedgeMutationBody = BodyType<HedgeCalculationInput>
+    export type CalculateScannerHedgeMutationError = ErrorType<ScannerError | void>
+    export type CalculateScannerHedgeMutationVariables = {data: BodyType<HedgeCalculationInput>}
+
+    /**
+ * @summary Calculate a hedge from a saved snapshot without scanning or trading
+ */
+export const useCalculateScannerHedge = <TError = ErrorType<ScannerError | void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof calculateScannerHedge>>, TError,CalculateScannerHedgeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof calculateScannerHedge>>,
+        TError,
+        CalculateScannerHedgeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCalculateScannerHedgeMutationOptions(options), queryClient);
+    }
 
 export const getGetManualScanUrl = () => {
 

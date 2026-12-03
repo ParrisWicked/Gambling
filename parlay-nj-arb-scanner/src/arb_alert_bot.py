@@ -18,7 +18,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 SPORTS = [
     "basketball_nba",
@@ -260,6 +260,21 @@ def init_db(db_path: str) -> sqlite3.Connection:
                 )
                 """
             )
+        if current_version < 3:
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS hedge_comparisons(
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, fingerprint TEXT NOT NULL UNIQUE,
+                    sport TEXT NOT NULL, observed_at TEXT NOT NULL, payload TEXT NOT NULL
+                )
+            """)
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS kalshi_scan_runs(
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, ran_at TEXT NOT NULL,
+                    sport TEXT NOT NULL, status TEXT NOT NULL,
+                    markets_matched INTEGER NOT NULL, comparisons_saved INTEGER NOT NULL,
+                    message TEXT NOT NULL
+                )
+            """)
         conn.execute(
             """
             INSERT INTO schema_meta (key, value)
@@ -904,6 +919,7 @@ def run_once(
     sports: list[str] = SPORTS,
     books: list[str] = NJ_BOOKS,
     now: datetime | None = None,
+    kalshi_client: Any = None,
 ) -> list[dict[str, Any]]:
     configured_webhook = (
         os.environ.get("DISCORD_WEBHOOK_URL", "").strip()
@@ -1048,6 +1064,9 @@ def run_once(
                 "new_alerts_sent": alerts_sent,
             }
         )
+        if kalshi_client is not None:
+            from src.kalshi_scan import scan_sport
+            scan_sport(kalshi_client, conn, sport, events, books=books, now=now)
     return summaries
 
 
@@ -1144,6 +1163,10 @@ def main() -> None:
         help="Save scan results for the dashboard without sending Discord alerts",
     )
     parser.add_argument(
+        "--skip-kalshi", action="store_true",
+        help="Skip the public Kalshi comparison reads (NBA/NHL game winners only)",
+    )
+    parser.add_argument(
         "--interval-minutes",
         type=int,
         default=20,
@@ -1162,13 +1185,19 @@ def main() -> None:
     acquire_lock(lock_path)
     conn = None
     try:
+        # Support both `python src/arb_alert_bot.py` and module invocation.
+        import sys
+        if str(Path(__file__).resolve().parents[1]) not in sys.path:
+            sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        from src.kalshi import KalshiClient
+        kalshi_client = None if args.skip_kalshi else KalshiClient()
         client = _create_client(api_key)
         conn = init_db(db_path)
         if args.once:
-            run_once(client, conn, webhook_url="" if args.no_alerts else None)
+            run_once(client, conn, webhook_url="" if args.no_alerts else None, kalshi_client=kalshi_client)
         else:
             while True:
-                run_once(client, conn, webhook_url="" if args.no_alerts else None)
+                run_once(client, conn, webhook_url="" if args.no_alerts else None, kalshi_client=kalshi_client)
                 print(f"Sleeping {args.interval_minutes} minutes until next scan...")
                 time.sleep(args.interval_minutes * 60)
     finally:

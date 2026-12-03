@@ -9,6 +9,50 @@ import * as zod from 'zod';
 
 
 /**
+ * Owner-only, read-only calculation. May use stale snapshots; response explicitly identifies quote status. Never contacts Kalshi or ParlayAPI.
+ * @summary Calculate a hedge from a saved snapshot without scanning or trading
+ */
+
+export const calculateScannerHedgeBodySportsbookStakeMin = 0.01;
+export const calculateScannerHedgeBodySportsbookStakeMax = 100000;
+
+export const calculateScannerHedgeBodySportsbookOddsMin = -100000;
+export const calculateScannerHedgeBodySportsbookOddsMax = 100000;
+
+
+
+export const CalculateScannerHedgeBody = zod.object({
+  "comparisonId": zod.int().min(1),
+  "sportsbookStake": zod.number().min(calculateScannerHedgeBodySportsbookStakeMin).max(calculateScannerHedgeBodySportsbookStakeMax),
+  "sportsbookOdds": zod.int().min(calculateScannerHedgeBodySportsbookOddsMin).max(calculateScannerHedgeBodySportsbookOddsMax)
+})
+
+export const CalculateScannerHedgeResponse = zod.object({
+  "comparisonId": zod.int(),
+  "americanOdds": zod.int(),
+  "snapshotExpiresAt": zod.string(),
+  "sizing": zod.object({
+  "sportsbookStake": zod.number(),
+  "contracts": zod.int(),
+  "contractPrice": zod.number(),
+  "contractCost": zod.number(),
+  "feeEstimate": zod.number(),
+  "hedgeOutlay": zod.number(),
+  "totalOutlay": zod.number(),
+  "netIfSportsbookWins": zod.number(),
+  "netIfKalshiWins": zod.number(),
+  "minProfit": zod.number(),
+  "roiPct": zod.number(),
+  "unhedgedWorstCase": zod.number(),
+  "liquidityLimited": zod.boolean(),
+  "improvesWorstCase": zod.boolean().optional()
+}),
+  "quoteStatus": zod.enum(['snapshot', 'stale', 'unknown']),
+  "warning": zod.string()
+})
+
+
+/**
  * @summary Read manual scan access, limits and latest progress without scanning
  */
 export const GetManualScanResponse = zod.object({
@@ -62,6 +106,70 @@ export const StartManualScanResponse = zod.object({
  * @summary Read saved scanner data without making paid API requests
  */
 export const GetScannerDashboardResponse = zod.object({
+  "kalshi": zod.object({
+  "supportedSports": zod.array(zod.string()),
+  "snapshotSeconds": zod.int(),
+  "maxOrderbooksPerSport": zod.int(),
+  "requiresTradingKey": zod.boolean(),
+  "status": zod.string(),
+  "lastScanAt": zod.string().nullable(),
+  "message": zod.string(),
+  "runs": zod.array(zod.object({
+  "id": zod.int(),
+  "sport": zod.string(),
+  "ranAt": zod.string(),
+  "status": zod.string(),
+  "marketsMatched": zod.int(),
+  "comparisonsSaved": zod.int(),
+  "message": zod.string()
+}))
+}),
+  "comparisons": zod.array(zod.object({
+  "id": zod.int(),
+  "fingerprint": zod.string(),
+  "eventId": zod.string(),
+  "sport": zod.string(),
+  "matchup": zod.string(),
+  "startTime": zod.string(),
+  "observedAt": zod.string(),
+  "sportsbook": zod.string(),
+  "sportsbookTeam": zod.string(),
+  "americanOdds": zod.int(),
+  "sportsbookFreshness": zod.string(),
+  "sportsbookQuoteTime": zod.string().nullable(),
+  "ticker": zod.string(),
+  "contractSide": zod.enum(['yes', 'no']),
+  "contractQuestion": zod.string(),
+  "yesTeam": zod.string(),
+  "contractPrice": zod.number(),
+  "availableContracts": zod.int(),
+  "feeMultiplier": zod.number(),
+  "feeType": zod.string(),
+  "rulesPrimary": zod.string(),
+  "rulesSecondary": zod.string(),
+  "contractTermsUrl": zod.string(),
+  "snapshotExpiresAt": zod.string(),
+  "classification": zod.enum(['potential_arbitrage', 'hedge']),
+  "settlementStatus": zod.enum(['review_required']),
+  "quoteStatus": zod.enum(['snapshot', 'stale', 'unknown']),
+  "warning": zod.string(),
+  "sizing": zod.object({
+  "sportsbookStake": zod.number(),
+  "contracts": zod.int(),
+  "contractPrice": zod.number(),
+  "contractCost": zod.number(),
+  "feeEstimate": zod.number(),
+  "hedgeOutlay": zod.number(),
+  "totalOutlay": zod.number(),
+  "netIfSportsbookWins": zod.number(),
+  "netIfKalshiWins": zod.number(),
+  "minProfit": zod.number(),
+  "roiPct": zod.number(),
+  "unhedgedWorstCase": zod.number(),
+  "liquidityLimited": zod.boolean(),
+  "improvesWorstCase": zod.boolean().optional()
+})
+})),
   "generatedAt": zod.string(),
   "hasDatabase": zod.boolean(),
   "scans": zod.array(zod.object({

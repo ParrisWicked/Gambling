@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Link, useLocation } from "wouter";
-import { Gauge, ListFilter, History, SlidersHorizontal, RefreshCw, ShieldAlert, AlertTriangle } from "lucide-react";
+import { Gauge, ListFilter, History, SlidersHorizontal, RefreshCw, ShieldAlert, AlertTriangle, Scale } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useScanner, useRefreshSaved, ago, CopyCommand } from "@/lib/scanner";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -10,6 +10,7 @@ import { SignOutButton } from "@/components/auth";
 const NAV = [
   { href: "/dashboard", label: "Overview", icon: Gauge },
   { href: "/opportunities", label: "Opportunities", icon: ListFilter },
+  { href: "/hedges", label: "Hedges", icon: Scale },
   { href: "/history", label: "History", icon: History },
   { href: "/settings", label: "Settings", icon: SlidersHorizontal },
 ];

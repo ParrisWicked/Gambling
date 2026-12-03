@@ -29,7 +29,7 @@ other dashboard pages. Sign-out returns to the root and clears cached data.
 ## Safety policy
 
 - Nothing runs on page load, polling, GET, refreshing saved data, or startup.
-- Every POST needs `confirmCredits: true`, a UUID request ID, and
+- Every **scan-start** POST needs `confirmCredits: true`, a UUID request ID, and
   `X-Scanner-Intent: manual-scan`; cross-origin browser submissions are rejected.
 - Only one active dashboard attempt is allowed across API processes sharing
   this SQLite store. The scanner PID lock also excludes command-line scans.
@@ -47,6 +47,11 @@ other dashboard pages. Sign-out returns to the root and clears cached data.
 - One attempt requests four sports with two markets each. The provider sets
   actual credit charges; these are scan-count limits, not a guaranteed credit
   spending cap. Shell scans do not count against the dashboard attempt quota.
+- The scan also reads public NBA/NHL Kalshi market data, without trading
+  credentials or orders; see [Kalshi scope and math](KALSHI.md).
+- `/api/scanner/hedges/calculate` is a separate owner-only POST: it reads a saved
+  snapshot and calculates entered stake/odds without provider calls, scan quota
+  usage, or storing personal position inputs. It cannot initiate a scan.
 
 Keep one scanner deployment with a shared persistent local SQLite file. Separate
 machines with independent files do not share quota or locks. Do not deploy this

@@ -44,6 +44,110 @@ export interface ScannerError {
   error: string;
 }
 
+export interface KalshiScanRun {
+  id: number;
+  sport: string;
+  ranAt: string;
+  status: string;
+  marketsMatched: number;
+  comparisonsSaved: number;
+  message: string;
+}
+
+export interface KalshiStatus {
+  supportedSports: string[];
+  snapshotSeconds: number;
+  maxOrderbooksPerSport: number;
+  requiresTradingKey: boolean;
+  status: string;
+  /** @nullable */
+  lastScanAt: string | null;
+  message: string;
+  runs: KalshiScanRun[];
+}
+
+export type HedgeComparisonContractSide = typeof HedgeComparisonContractSide[keyof typeof HedgeComparisonContractSide];
+
+
+export const HedgeComparisonContractSide = {
+  yes: 'yes',
+  no: 'no',
+} as const;
+
+export type HedgeComparisonClassification = typeof HedgeComparisonClassification[keyof typeof HedgeComparisonClassification];
+
+
+export const HedgeComparisonClassification = {
+  potential_arbitrage: 'potential_arbitrage',
+  hedge: 'hedge',
+} as const;
+
+export type HedgeComparisonSettlementStatus = typeof HedgeComparisonSettlementStatus[keyof typeof HedgeComparisonSettlementStatus];
+
+
+export const HedgeComparisonSettlementStatus = {
+  review_required: 'review_required',
+} as const;
+
+export type HedgeComparisonQuoteStatus = typeof HedgeComparisonQuoteStatus[keyof typeof HedgeComparisonQuoteStatus];
+
+
+export const HedgeComparisonQuoteStatus = {
+  snapshot: 'snapshot',
+  stale: 'stale',
+  unknown: 'unknown',
+} as const;
+
+export interface HedgeSizing {
+  sportsbookStake: number;
+  contracts: number;
+  contractPrice: number;
+  contractCost: number;
+  feeEstimate: number;
+  hedgeOutlay: number;
+  totalOutlay: number;
+  netIfSportsbookWins: number;
+  netIfKalshiWins: number;
+  minProfit: number;
+  roiPct: number;
+  unhedgedWorstCase: number;
+  liquidityLimited: boolean;
+  improvesWorstCase?: boolean;
+}
+
+export interface HedgeComparison {
+  id: number;
+  fingerprint: string;
+  eventId: string;
+  sport: string;
+  matchup: string;
+  startTime: string;
+  observedAt: string;
+  sportsbook: string;
+  sportsbookTeam: string;
+  americanOdds: number;
+  sportsbookFreshness: string;
+  /** @nullable */
+  sportsbookQuoteTime: string | null;
+  ticker: string;
+  contractSide: HedgeComparisonContractSide;
+  contractQuestion: string;
+  yesTeam: string;
+  contractPrice: number;
+  availableContracts: number;
+  feeMultiplier: number;
+  feeType: string;
+  rulesPrimary: string;
+  rulesSecondary: string;
+  contractTermsUrl: string;
+  snapshotExpiresAt: string;
+  classification: HedgeComparisonClassification;
+  settlementStatus: HedgeComparisonSettlementStatus;
+  quoteStatus: HedgeComparisonQuoteStatus;
+  warning: string;
+  sizing: HedgeSizing;
+}
+
 export interface ScannerRun {
   id: number;
   ranAt: string;
@@ -127,12 +231,47 @@ export interface ScannerSettings {
 }
 
 export interface ScannerDashboard {
+  kalshi: KalshiStatus;
+  comparisons: HedgeComparison[];
   generatedAt: string;
   hasDatabase: boolean;
   scans: ScannerRun[];
   opportunities: ScannerOpportunity[];
   summary: ScannerSummary;
   settings: ScannerSettings;
+}
+
+export interface HedgeCalculationInput {
+  /** @minimum 1 */
+  comparisonId: number;
+  /**
+     * @minimum 0.01
+     * @maximum 100000
+     */
+  sportsbookStake: number;
+  /**
+     * @minimum -100000
+     * @maximum 100000
+     */
+  sportsbookOdds: number;
+}
+
+export type HedgeCalculationQuoteStatus = typeof HedgeCalculationQuoteStatus[keyof typeof HedgeCalculationQuoteStatus];
+
+
+export const HedgeCalculationQuoteStatus = {
+  snapshot: 'snapshot',
+  stale: 'stale',
+  unknown: 'unknown',
+} as const;
+
+export interface HedgeCalculation {
+  comparisonId: number;
+  americanOdds: number;
+  snapshotExpiresAt: string;
+  sizing: HedgeSizing;
+  quoteStatus: HedgeCalculationQuoteStatus;
+  warning: string;
 }
 
 export interface HealthStatus {

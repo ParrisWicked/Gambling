@@ -26,6 +26,7 @@ An observation-only Python arbitrage scanner with a private owner-only web dashb
 - `artifacts/parlay-dashboard/`: React frontend; public introduction at `/`, private scanner at `/dashboard`.
 - `artifacts/api-server/src/routes/scanner.ts`: read-only Python subprocess bridge at `/api/scanner/dashboard`.
 - `parlay-nj-arb-scanner/MANUAL_SCANS.md`: access-control integration contract, manual-scan safety limits, and offline test commands.
+- `parlay-nj-arb-scanner/KALSHI.md`: public Kalshi API, supported market matching, fee/depth assumptions and hedge math. The private `/hedges` page uses saved comparisons; its calculator never requests provider data.
 - Run a paid scan explicitly with `cd parlay-nj-arb-scanner && python src/arb_alert_bot.py --once --no-alerts`. Never run live scans merely to refresh or render the UI.
 - Relative runtime database and lock paths resolve from the scanner project directory. Do not replace SQLite with PostgreSQL.
 
@@ -37,6 +38,7 @@ _Populate as you build — non-obvious choices a reader couldn't infer from the 
 
 - No wagers, sportsbook account automation, or automatic paid scans from the dashboard.
 - Save opportunities independently from webhook delivery. Never describe historic quotes as current; unknown timestamps remain unverified.
+- “Matched betting” here means hedging across sportsbooks and prediction markets, not bonus conversion. Kalshi is public-data-only; never add order execution or treat unmatched settlement rules as verified arbitrage.
 - Owner access is configured with `SCANNER_OWNER_EMAIL`; never grant permission from browser flags or first-user registration. SQLite persistence still requires a single persistent shared local store.
 
 ## User preferences

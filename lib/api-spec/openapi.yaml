@@ -11,6 +11,33 @@ tags:
   - name: health
     description: Health operations
 paths:
+  /scanner/hedges/calculate:
+    post:
+      operationId: calculateScannerHedge
+      summary: Calculate a hedge from a saved snapshot without scanning or trading
+      description: Owner-only, read-only calculation. May use stale snapshots; response explicitly identifies quote status. Never contacts Kalshi or ParlayAPI.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/HedgeCalculationInput" }
+      responses:
+        "200":
+          description: Conditional payout estimate
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HedgeCalculation" }
+        "400":
+          description: Invalid stake or unavailable comparison
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ScannerError" }
+        "401":
+          description: Sign-in required
+        "403":
+          description: Owner permission required
+        "503":
+          description: Calculator unavailable
   /scanner/manual-scan:
     get:
       operationId: getManualScan
@@ -155,8 +182,12 @@ components:
         error: { type: string }
     ScannerDashboard:
       type: object
-      required: [generatedAt, hasDatabase, scans, opportunities, summary, settings]
+      required: [generatedAt, hasDatabase, scans, opportunities, summary, settings, kalshi, comparisons]
       properties:
+        kalshi: { $ref: "#/components/schemas/KalshiStatus" }
+        comparisons:
+          type: array
+          items: { $ref: "#/components/schemas/HedgeComparison" }
         generatedAt: { type: string }
         hasDatabase: { type: boolean }
         scans:
@@ -167,6 +198,101 @@ components:
           items: { $ref: "#/components/schemas/ScannerOpportunity" }
         summary: { $ref: "#/components/schemas/ScannerSummary" }
         settings: { $ref: "#/components/schemas/ScannerSettings" }
+    HedgeCalculationInput:
+      type: object
+      required: [comparisonId, sportsbookStake, sportsbookOdds]
+      properties:
+        comparisonId: { type: integer, minimum: 1 }
+        sportsbookStake: { type: number, minimum: 0.01, maximum: 100000 }
+        sportsbookOdds: { type: integer, minimum: -100000, maximum: 100000 }
+    HedgeCalculation:
+      type: object
+      required: [comparisonId, americanOdds, sizing, quoteStatus, snapshotExpiresAt, warning]
+      properties:
+        comparisonId: { type: integer }
+        americanOdds: { type: integer }
+        snapshotExpiresAt: { type: string }
+        sizing: { $ref: "#/components/schemas/HedgeSizing" }
+        quoteStatus: { type: string, enum: [snapshot, stale, unknown] }
+        warning: { type: string }
+    HedgeSizing:
+      type: object
+      required: [sportsbookStake, contracts, contractPrice, contractCost, feeEstimate, hedgeOutlay, totalOutlay, netIfSportsbookWins, netIfKalshiWins, minProfit, roiPct, unhedgedWorstCase, liquidityLimited]
+      properties:
+        sportsbookStake: { type: number }
+        contracts: { type: integer }
+        contractPrice: { type: number }
+        contractCost: { type: number }
+        feeEstimate: { type: number }
+        hedgeOutlay: { type: number }
+        totalOutlay: { type: number }
+        netIfSportsbookWins: { type: number }
+        netIfKalshiWins: { type: number }
+        minProfit: { type: number }
+        roiPct: { type: number }
+        unhedgedWorstCase: { type: number }
+        liquidityLimited: { type: boolean }
+        improvesWorstCase: { type: boolean }
+    KalshiStatus:
+      type: object
+      required: [supportedSports, snapshotSeconds, maxOrderbooksPerSport, requiresTradingKey, status, lastScanAt, message, runs]
+      properties:
+        supportedSports:
+          type: array
+          items: { type: string }
+        snapshotSeconds: { type: integer }
+        maxOrderbooksPerSport: { type: integer }
+        requiresTradingKey: { type: boolean }
+        status: { type: string }
+        lastScanAt: { type: ["string", "null"] }
+        message: { type: string }
+        runs:
+          type: array
+          items: { $ref: "#/components/schemas/KalshiScanRun" }
+    KalshiScanRun:
+      type: object
+      required: [id, sport, ranAt, status, marketsMatched, comparisonsSaved, message]
+      properties:
+        id: { type: integer }
+        sport: { type: string }
+        ranAt: { type: string }
+        status: { type: string }
+        marketsMatched: { type: integer }
+        comparisonsSaved: { type: integer }
+        message: { type: string }
+    HedgeComparison:
+      type: object
+      required: [id, fingerprint, eventId, sport, matchup, startTime, observedAt, sportsbook, sportsbookTeam, americanOdds, sportsbookFreshness, sportsbookQuoteTime, ticker, contractSide, contractQuestion, yesTeam, contractPrice, availableContracts, feeMultiplier, feeType, rulesPrimary, rulesSecondary, contractTermsUrl, snapshotExpiresAt, classification, settlementStatus, sizing, warning, quoteStatus]
+      properties:
+        id: { type: integer }
+        fingerprint: { type: string }
+        eventId: { type: string }
+        sport: { type: string }
+        matchup: { type: string }
+        startTime: { type: string }
+        observedAt: { type: string }
+        sportsbook: { type: string }
+        sportsbookTeam: { type: string }
+        americanOdds: { type: integer }
+        sportsbookFreshness: { type: string }
+        sportsbookQuoteTime: { type: ["string", "null"] }
+        ticker: { type: string }
+        contractSide: { type: string, enum: [yes, no] }
+        contractQuestion: { type: string }
+        yesTeam: { type: string }
+        contractPrice: { type: number }
+        availableContracts: { type: integer }
+        feeMultiplier: { type: number }
+        feeType: { type: string }
+        rulesPrimary: { type: string }
+        rulesSecondary: { type: string }
+        contractTermsUrl: { type: string }
+        snapshotExpiresAt: { type: string }
+        classification: { type: string, enum: [potential_arbitrage, hedge] }
+        settlementStatus: { type: string, enum: [review_required] }
+        quoteStatus: { type: string, enum: [snapshot, stale, unknown] }
+        warning: { type: string }
+        sizing: { $ref: "#/components/schemas/HedgeSizing" }
     ScannerSummary:
       type: object
       required: [totalScans, eventsObserved, opportunitiesDetected, alertsSent, errors, creditsUsed, creditsRemaining, lastScanAt]

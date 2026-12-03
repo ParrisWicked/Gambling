@@ -6,6 +6,7 @@ import type { ScannerPrincipal } from "../src/middlewares/scanner-access";
 import { createScannerIdentity, isVerifiedOwner } from "../src/middlewares/scanner-identity";
 import { clerkMiddleware, getAuth } from "@clerk/express";
 import { generateKeyPairSync, sign } from "node:crypto";
+import "./hedges.test";
 
 const id = "fd84778c-7da8-4e69-bd21-76bf20bb107d";
 const response = {

@@ -47,6 +47,17 @@ export default function SettingsPage() {
               <li>Come back here and press Refresh saved data.</li>
             </ol>
           </div>
+          <div className="rounded-lg border bg-card p-4" data-testid="panel-kalshi-settings">
+            <h2 className="font-bold">Kalshi public data</h2>
+            <p className="mt-1 text-sm text-muted-foreground">Read-only public market data for comparisons on the Hedges page. {data.kalshi.requiresTradingKey ? "Configured to require a trading key." : "No Kalshi account or trading key is used."} No orders are ever placed.</p>
+            <dl className="mt-2">
+              <Row k="Status">{data.kalshi.status}</Row>
+              <Row k="Supported">{data.kalshi.supportedSports.map((s) => s.toUpperCase()).join(", ") || "--"}</Row>
+              <Row k="Snapshot window">{data.kalshi.snapshotSeconds}s</Row>
+              <Row k="Max orderbooks / sport">{data.kalshi.maxOrderbooksPerSport}</Row>
+            </dl>
+            <p className="mt-2 text-xs text-muted-foreground">Pregame game winners only. NFL (ties), MLB (doubleheaders), spreads, totals and props are not supported. Every comparison requires manual settlement review.</p>
+          </div>
           <div className="rounded-lg border border-accent/30 bg-accent/[0.06] p-4 text-sm">
             <h2 className="font-bold">Before trusting any number</h2>
             <ul className="mt-2 space-y-1.5 text-foreground/80">

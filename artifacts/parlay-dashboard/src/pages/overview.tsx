@@ -30,6 +30,10 @@ export default function Overview() {
           <b>No database connected.</b> The dashboard has nowhere to read history from, so every number below is zero by fact, not by estimate.
         </div>
       )}
+      <Link href="/hedges" data-testid="link-overview-hedges" className="rise mb-4 flex items-center justify-between gap-3 rounded-md border bg-card px-4 py-2.5 text-sm transition-colors hover:border-accent">
+        <span><b>{data.comparisons.length}</b> saved Kalshi hedge comparison{data.comparisons.length === 1 ? "" : "s"} <span className="text-muted-foreground">/ review required</span></span>
+        <ArrowRight className="h-4 w-4 text-accent" />
+      </Link>
       <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border md:grid-cols-4">
         {stats.map(([k, v, tone], i) => (
           <div key={k} className="rise bg-card p-4" style={{ animationDelay: `${i * 40}ms` }} data-testid={`stat-${k.toLowerCase().replace(/\s+/g, "-")}`}>

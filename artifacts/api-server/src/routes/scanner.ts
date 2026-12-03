@@ -3,7 +3,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { resolve } from "node:path";
 import { existsSync } from "node:fs";
-import { GetScannerDashboardResponse } from "@workspace/api-zod";
+import { GetScannerDashboardResponse, CalculateScannerHedgeBody, CalculateScannerHedgeResponse } from "@workspace/api-zod";
 import { requireScannerAccess } from "../middlewares/scanner-access";
 
 const router: IRouter = Router();
@@ -40,6 +40,31 @@ router.get("/scanner/dashboard", requireScannerAccess, async (req, res): Promise
     res.status(503).json({
       error: "Saved scanner data is unavailable. Run the updated scanner once, then refresh.",
     });
+  }
+});
+
+router.post("/scanner/hedges/calculate", requireScannerAccess, async (req, res): Promise<void> => {
+  res.setHeader("Cache-Control", "no-store");
+  const parsed = CalculateScannerHedgeBody.safeParse(req.body);
+  if (!parsed.success || !Number.isSafeInteger(parsed.data.comparisonId) || parsed.data.sportsbookOdds === 0 ||
+      Math.abs(parsed.data.sportsbookStake * 100 - Math.round(parsed.data.sportsbookStake * 100)) > 1e-7) {
+    res.status(400).json({ error: "Choose a saved comparison and a stake from $0.01 to $100,000 with at most two decimals." });
+    return;
+  }
+  try {
+    if (!project) throw new Error("Scanner unavailable");
+    const { stdout } = await execute("python", [
+      "-m", "src.cross_platform_data", "--comparison-id", String(parsed.data.comparisonId),
+      "--stake", String(parsed.data.sportsbookStake), "--odds", String(parsed.data.sportsbookOdds),
+    ], { cwd: project, timeout: 10000, maxBuffer: 128 * 1024 });
+    res.json(CalculateScannerHedgeResponse.parse(JSON.parse(stdout)));
+  } catch (error) {
+    if ((error as { code?: number }).code === 2) {
+      res.status(400).json({ error: "Saved comparison is unavailable or the stake is invalid. Refresh saved data and try again." });
+      return;
+    }
+    req.log.error("Unable to calculate saved-snapshot hedge");
+    res.status(503).json({ error: "Hedge calculator is unavailable. No scan or trade was attempted." });
   }
 });
 

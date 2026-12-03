@@ -2,6 +2,10 @@
 
 An observation-only, pre-game arbitrage scanner using ParlayAPI odds and a local SQLite database. It compares eligible New Jersey sportsbook quotes, calculates rounded stakes and post-rounding outcomes, deduplicates Discord alerts, and records scan, error, and quota information.
 
+It also compares **NBA/NHL game-winner markets with Kalshi's public API**,
+including fee-aware cross-platform estimates and an existing-bet hedge calculator.
+See [Kalshi comparisons](KALSHI.md) for supported markets and limitations.
+
 ## Safety and scope
 
 - This tool reports **potential** arbitrage only. It never places wagers, signs in to sportsbooks, or automates sportsbook accounts.
@@ -67,7 +71,7 @@ The scanner uses ParlayAPI's default request behavior, which excludes in-progres
 
 ## Tests
 
-The test suite uses synthetic odds and temporary SQLite databases. It does not call ParlayAPI or send Discord messages.
+The test suite uses synthetic odds and temporary SQLite databases. It does not call ParlayAPI, Kalshi, or send Discord messages.
 
 ```bash
 python -m unittest discover -s tests -v
@@ -82,7 +86,9 @@ SQLite stores schema version, canonical opportunity fingerprints, alert history,
 The Parlay dashboard in this project reads this same SQLite database. It shows
 saved opportunities (including undelivered ones), each leg's odds and stake,
 estimated post-rounding outcomes, quote status, scan history, errors, and quota.
-It never initiates a scan, places a wager, sends a Discord alert, or reveals keys.
+The owner may explicitly confirm a bounded manual scan; page loads and refreshes
+never initiate one. It never places a wager or trade, sends dashboard-triggered
+Discord alerts, or reveals keys.
 Refreshing the dashboard reads stored data only and uses no ParlayAPI credits.
 
 From the project root, save a new scan without sending Discord alerts:
@@ -99,8 +105,9 @@ are not shown as saved results.
 Relative `ARB_DB_PATH` and `ARB_LOCK_PATH` values are resolved from the
 `parlay-nj-arb-scanner` directory, regardless of where the process starts.
 Absolute paths are also accepted. Both the scanner and dashboard must use the
-same `ARB_DB_PATH`. Schema version 2 adds an observations table without deleting
-version 1 scan or alert history.
+same `ARB_DB_PATH`. Schema version 2 adds an observations table and version 3 adds
+Kalshi comparison snapshots and scan logs, without deleting older history or
+manual-scan limits. Version 2 remains readable before the next scan migrates it.
 
 Saved prices are snapshots, not continuously updated live lines. The dashboard
 computes expiration from the original quote timestamps, and marks started
@@ -110,7 +117,6 @@ scan entries; summary counts cover all recorded scans (repeated events and
 opportunities may be counted again on subsequent scans). Quota values are the
 latest API-reported account counters, not a sum of per-scan costs.
 
-The web dashboard has no login and is read-only. Keep it private; don't publish
-it with personal data until appropriate access controls and durable deployment
-storage have been configured. SQLite remains the source of truth—this dashboard
-does not convert or replace the scanner database.
+The dashboard uses owner-only sign-in; see [manual scan access](MANUAL_SCANS.md).
+Configure durable local storage before publishing. SQLite remains the source of
+truth—this dashboard does not convert or replace the scanner database.

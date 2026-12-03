@@ -5,12 +5,16 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { HedgeComparison } from './hedgeComparison';
+import type { KalshiStatus } from './kalshiStatus';
 import type { ScannerOpportunity } from './scannerOpportunity';
 import type { ScannerRun } from './scannerRun';
 import type { ScannerSettings } from './scannerSettings';
 import type { ScannerSummary } from './scannerSummary';
 
 export interface ScannerDashboard {
+  kalshi: KalshiStatus;
+  comparisons: HedgeComparison[];
   generatedAt: string;
   hasDatabase: boolean;
   scans: ScannerRun[];

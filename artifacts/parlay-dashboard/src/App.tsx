@@ -9,6 +9,7 @@ import Overview from '@/pages/overview';
 import Opportunities from '@/pages/opportunities';
 import HistoryPage from '@/pages/history';
 import SettingsPage from '@/pages/settings';
+import Hedges from '@/pages/hedges';
 import { AuthProvider, AuthCacheBoundary, PrivateDashboard, Landing, SignInPage, SignUpPage } from '@/components/auth';
 import {
   Route,
@@ -28,6 +29,7 @@ function Router() {
       <Switch>
         <Route path="/dashboard" component={Overview} />
         <Route path="/opportunities" component={Opportunities} />
+        <Route path="/hedges" component={Hedges} />
         <Route path="/history" component={HistoryPage} />
         <Route path="/settings" component={SettingsPage} />
         <Route component={NotFound} />
