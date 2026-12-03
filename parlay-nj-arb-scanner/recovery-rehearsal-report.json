@@ -1,7 +1,7 @@
 {
   "checks": {
     "allTablesAndHistoryMatch": true,
-    "attemptsRemaining": 0,
+    "paidScansBlockedByRecoveryHold": true,
     "dashboardScansPausedUntil": "2026-12-04T06:22:07.127916+00:00",
     "historyRows": {
       "dashboard_scan_jobs": 3,

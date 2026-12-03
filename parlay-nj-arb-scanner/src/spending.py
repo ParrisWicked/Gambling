@@ -73,8 +73,12 @@ def admit_locked(conn, scan_id, source, now, *, state="running", handoff_until=N
     reconcile_dead(conn, now)
     budget = budget_status(conn, now)
     if budget["blocked"]:
-        code = 429 if budget["nextAllowedAt"] else 409
-        raise BudgetBlocked(budget["message"] + (f" Next attempt: {budget['nextAllowedAt']}." if code == 429 else ""), code)
+        recovery_hold_until = budget["recoveryHoldUntil"]
+        code = 429 if recovery_hold_until else 409
+        message = budget["message"]
+        if recovery_hold_until:
+            message += f" Paid scans may resume after {recovery_hold_until}."
+        raise BudgetBlocked(message, code)
     credits = credit_status(conn, datetime.fromtimestamp(now, timezone.utc))
     if credits["blocked"]:
         raise BudgetBlocked(credits["message"])
@@ -243,7 +247,7 @@ def settle_request(conn, request_id, *, succeeded, actual_tokens=None, actual_cr
 
 def record_reconciliation(conn, provider, *, observed, requests, credits, tokens=0, remaining=None,
                           evidence, clock=time.time):
-    """Audited operator checkpoint. Never resets cooldowns or rolling-day limits."""
+    """Audited operator checkpoint. Never resets recovery holds or active workers."""
     if provider not in PROVIDERS:
         raise ValueError("Unknown provider.")
     if not evidence or not evidence.strip():

@@ -30,8 +30,6 @@ def birth(pid):
 
 def settings():
     return {
-        "cooldown": _setting("ARB_SCAN_COOLDOWN_SECONDS", 900, 1),
-        "daily": _setting("ARB_SCAN_DAILY_LIMIT", 3, 1),
         "per_request": _setting("ARB_PARLAY_CREDITS_PER_REQUEST", 2, 1),
         "scan_credits": _setting("ARB_SCAN_ESTIMATED_CREDITS", 8, 1),
         "parlay": {
@@ -151,26 +149,27 @@ def budget_status(conn=None, now=None):
     now = time.time() if now is None else now
     config = settings()
     providers = [provider_status(conn, p, now, config) for p in PROVIDERS]
-    result = dict(blocked=True, message="Spending schema is unavailable. Migrate offline; do not initialize a replacement store.",
-                  cooldownSeconds=config["cooldown"], dailyLimit=config["daily"], scansRemaining=0,
-                  nextAllowedAt=None, recoveryHoldUntil=None, providers=providers)
+    result = dict(
+        blocked=True,
+        message="Spending schema is unavailable. Migrate offline; do not initialize a replacement store.",
+        recoveryHoldUntil=None,
+        providers=providers,
+    )
     if not has_schema(conn):
         return result
-    # Old dashboard attempts remain part of the same limits after migration.
-    scans = conn.execute("""SELECT id,started FROM spend_scans UNION
-        SELECT id,started FROM dashboard_scan_jobs WHERE id NOT IN (SELECT id FROM spend_scans)
-        ORDER BY started DESC""").fetchall()
-    recent = [r for r in scans if r[1] > now - 86400]
     hold = recovery_hold(conn)
-    next_at = max(hold, scans[0][1] + config["cooldown"] if scans else 0,
-                  recent[config["daily"] - 1][1] + 86400 if len(recent) >= config["daily"] else 0)
-    result.update(scansRemaining=max(0, config["daily"] - len(recent)),
-                  nextAllowedAt=iso(next_at) if next_at > now else None,
-                  recoveryHoldUntil=iso(hold) if hold > now else None)
-    active = conn.execute("SELECT 1 FROM spend_scans WHERE state IN ('queued','running') LIMIT 1").fetchone()
+    result["recoveryHoldUntil"] = iso(hold) if hold > now else None
+    active = conn.execute(
+        """SELECT 1 FROM spend_scans WHERE state IN ('queued','running')
+           UNION ALL
+           SELECT 1 FROM dashboard_scan_jobs d
+           WHERE d.state IN ('queued','running')
+             AND NOT EXISTS (SELECT 1 FROM spend_scans s WHERE s.id=d.id)
+           LIMIT 1"""
+    ).fetchone()
     parlay = providers[0]
-    if next_at > now:
-        result["message"] = "Recovery hold or shared cooldown/rolling-day scan limit is active."
+    if hold > now:
+        result["message"] = "Recovery safety hold is active; paid scans are paused after restore."
     elif active:
         result["message"] = "A shared scan reservation is active; another scan cannot start."
     elif parlay["blocked"]:

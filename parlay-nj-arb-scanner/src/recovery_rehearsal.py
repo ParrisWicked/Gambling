@@ -22,7 +22,7 @@ from .store_backup_remote import download_verified, fingerprint, transport
 
 GENERATION = re.compile(r"scanner-\d{8}T\d{12}Z-[a-f0-9]{32}\.sqlite3")
 INTERRUPTED_MESSAGE = (
-    "Interrupted by recovery. Credits may have been consumed; this attempt still counts."
+    "Interrupted by recovery. Credits may have been consumed; saved results are retained."
 )
 
 
@@ -127,7 +127,8 @@ def compare_recovery(snapshot, restored, started, finished):
         require(expected_inventory == inventory(actual))
         actual.row_factory = sqlite3.Row
         saved_status = status(actual, now=finished)
-        require(saved_status["attemptsRemaining"] == 0)
+        require(saved_status["budget"]["blocked"])
+        require(saved_status["budget"]["recoveryHoldUntil"] is not None)
         require("Recovery safety hold" in saved_status["message"])
         counts = {name: expected_inventory[name]["rows"] for name in (
             "observations", "seen_arbs", "scan_runs", "dashboard_scan_jobs",
@@ -138,7 +139,9 @@ def compare_recovery(snapshot, restored, started, finished):
     with closing(connect_store(restored, readonly=True)) as reopened:
         require(recovery_hold(reopened) == hold)
         reopened.row_factory = sqlite3.Row
-        require(status(reopened, now=finished)["attemptsRemaining"] == 0)
+        reopened_status = status(reopened, now=finished)
+        require(reopened_status["budget"]["blocked"])
+        require(reopened_status["budget"]["recoveryHoldUntil"] is not None)
     return {
         "allTablesAndHistoryMatch": True,
         "tableCount": len(expected_inventory),
@@ -146,7 +149,7 @@ def compare_recovery(snapshot, restored, started, finished):
         "interruptedWork": interrupted,
         "dashboardScansPausedUntil": utc(hold),
         "holdSurvivesReopen": True,
-        "attemptsRemaining": 0,
+        "paidScansBlockedByRecoveryHold": True,
     }
 
 

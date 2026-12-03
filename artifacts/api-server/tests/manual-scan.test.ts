@@ -18,8 +18,7 @@ import "./backup-health.test";
 
 const id = "fd84778c-7da8-4e69-bd21-76bf20bb107d";
 const response = {
-  authorized: true, message: "Ready", cooldownSeconds: 900, dailyLimit: 3,
-  attemptsRemaining: 2, nextAllowedAt: null,
+  authorized: true, message: "Ready",
   credits: {
     state: "ok", remaining: 500, recordedAt: new Date().toISOString(), ageSeconds: 0,
     warningThreshold: 100, reserveThreshold: 20, estimatedScanCredits: 8,
@@ -119,7 +118,11 @@ test("all saved credit warning states survive the status response contract", asy
       const status = await f.get();
       assert.equal(status.status, 200);
       assert.equal(status.headers.get("cache-control"), "no-store");
-      assert.deepEqual((await status.json()).credits, credits);
+      const body = await status.json();
+      assert.deepEqual(body.credits, credits);
+      assert.ok(!("cooldownSeconds" in body));
+      assert.ok(!("dailyLimit" in body));
+      assert.ok(!("attemptsRemaining" in body));
     } finally { await f.close(); }
   }
 });

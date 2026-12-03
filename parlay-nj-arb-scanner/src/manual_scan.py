@@ -22,11 +22,6 @@ from .credit_policy import credit_status
 from .spending import HANDOFF_SECONDS, BudgetBlocked, admit_locked, reconcile_dead
 from .spending_status import budget_status
 
-# Defaults only; shared limits come from ARB_SCAN_COOLDOWN_SECONDS and
-# ARB_SCAN_DAILY_LIMIT and apply to dashboard, CLI and continuous scans alike.
-COOLDOWN = 15 * 60
-DAILY_LIMIT = 3
-WINDOW = 24 * 60 * 60
 TIMEOUT = 180
 PROJECT = Path(__file__).resolve().parents[1]
 
@@ -79,11 +74,9 @@ def status(conn, now=None):
         authorized=True, message=(
             "Recovery safety hold: paid scans are paused for 24 hours after restore "
             "because attempts after the snapshot may be missing. Discord is disabled."
-            if recovering else "Each scan may consume paid ParlayAPI credits. Limits are shared with command-line scans. Discord is disabled."
+            if recovering else "Each scan may consume paid ParlayAPI credits. Verified monthly budgets and saved-balance checks apply. Discord is disabled."
         ),
-        cooldownSeconds=budget["cooldownSeconds"], dailyLimit=budget["dailyLimit"],
-        attemptsRemaining=0 if recovering else budget["scansRemaining"],
-        nextAllowedAt=budget["nextAllowedAt"], job=job,
+        job=job,
         credits=credit_status(conn, datetime.fromtimestamp(now, timezone.utc)),
         budget=budget,
     )
@@ -147,7 +140,7 @@ def reserve(conn, request_id, launch, now=None, configured=None):
                     conn.execute("UPDATE dashboard_scan_jobs SET pid=?,birth=? WHERE id=?", (pid, birth, request_id))
                 except Exception:
                     conn.execute("UPDATE dashboard_scan_jobs SET state='failed',finished=?,message=? WHERE id=?",
-                                 (now, "Could not start scan worker. This attempt still counts toward limits.", request_id))
+                                 (now, "Could not start scan worker. No scan was confirmed.", request_id))
                     conn.execute("UPDATE spend_scans SET state='failed',finished=? WHERE id=?", (now, request_id))
                 result = (202, status(conn, now))
         conn.commit()

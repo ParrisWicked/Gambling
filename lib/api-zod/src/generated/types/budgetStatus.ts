@@ -8,16 +8,11 @@
 import type { ProviderBudget } from './providerBudget';
 
 /**
- * Locally recorded spending allowances shared by every scan entry point. Not a provider invoice cap; spending outside this scanner is not counted.
+ * Locally recorded monthly spending allowances shared by every scan entry point. No cooldown or daily scan-count cap is applied. Recovery holds, provider reconciliation, saved-balance checks, and monthly request/credit limits still apply. Not a provider invoice cap; spending outside this scanner is not counted.
  */
 export interface BudgetStatus {
   blocked: boolean;
   message: string;
-  cooldownSeconds: number;
-  dailyLimit: number;
-  scansRemaining: number;
-  /** @nullable */
-  nextAllowedAt: string | null;
   /** @nullable */
   recoveryHoldUntil: string | null;
   providers: ProviderBudget[];

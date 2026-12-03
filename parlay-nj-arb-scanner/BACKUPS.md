@@ -259,8 +259,8 @@ absent temporary target. It verifies:
   reports `not_present_in_selected_snapshot`, **not** a fabricated interruption
   pass. Synthetic fixtures cover these transformations separately.
 - Required legacy additive migrations, a persisted hold lasting at least a
-  full rolling 24 hours from restore (preserving a longer saved hold), zero
-  available dashboard attempts, and the same hold/status after reopening.
+  full rolling 24 hours from restore (preserving a longer saved hold), blocked
+  paid scans during that hold, and the same hold/status after reopening.
 - Owner-only snapshot/target permissions and unchanged downloaded bytes.
 
 Success prints a sanitized JSON report with the selected generation, SHA-256,
@@ -390,10 +390,9 @@ IDs/start times retained; no job is resumed. All restores add a persisted
 **at least 24-hour dashboard scan hold**, even for old snapshots whose saved
 attempts have already aged out. This covers unknown attempts between snapshot
 and recovery. A pre-existing longer hold is preserved. Restarting does not reset
-the hold. Duplicate request IDs remain idempotent. Cooldown/daily limits resume
-normally after the hold, still considering any applicable retained attempts.
-CLI scans remain outside dashboard attempt limits; do not use them to bypass
-recovery safeguards.
+the hold. Duplicate request IDs remain idempotent. There are no local
+cooldown/daily scan-count limits after the hold; monthly spending, saved-balance
+and recovery safeguards remain shared by dashboard and CLI scans.
 
 ## Offline recovery drill
 

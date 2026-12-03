@@ -270,10 +270,6 @@ export const GetPromotionsResponse = zod.object({
   "budget": zod.object({
   "blocked": zod.boolean(),
   "message": zod.string(),
-  "cooldownSeconds": zod.int(),
-  "dailyLimit": zod.int(),
-  "scansRemaining": zod.int(),
-  "nextAllowedAt": zod.string().nullable(),
   "recoveryHoldUntil": zod.string().nullable(),
   "providers": zod.array(zod.object({
   "provider": zod.enum(['parlay', 'gemini']),
@@ -297,7 +293,7 @@ export const GetPromotionsResponse = zod.object({
   "estimatedCostUsedMicros": zod.int().optional(),
   "estimatedCostReservedMicros": zod.int().optional()
 }))
-}).describe('Locally recorded spending allowances shared by every scan entry point. Not a provider invoice cap; spending outside this scanner is not counted.')
+}).describe('Locally recorded monthly spending allowances shared by every scan entry point. No cooldown or daily scan-count cap is applied. Recovery holds, provider reconciliation, saved-balance checks, and monthly request/credit limits still apply. Not a provider invoice cap; spending outside this scanner is not counted.')
 })
 
 
@@ -1587,10 +1583,6 @@ export const GetManualScanResponse = zod.object({
   "budget": zod.union([zod.object({
   "blocked": zod.boolean(),
   "message": zod.string(),
-  "cooldownSeconds": zod.int(),
-  "dailyLimit": zod.int(),
-  "scansRemaining": zod.int(),
-  "nextAllowedAt": zod.string().nullable(),
   "recoveryHoldUntil": zod.string().nullable(),
   "providers": zod.array(zod.object({
   "provider": zod.enum(['parlay', 'gemini']),
@@ -1614,13 +1606,9 @@ export const GetManualScanResponse = zod.object({
   "estimatedCostUsedMicros": zod.int().optional(),
   "estimatedCostReservedMicros": zod.int().optional()
 }))
-}).describe('Locally recorded spending allowances shared by every scan entry point. Not a provider invoice cap; spending outside this scanner is not counted.'),zod.null()]).optional().describe('Shared limits for dashboard, command-line and continuous scans. Optional for older controllers.'),
+}).describe('Locally recorded monthly spending allowances shared by every scan entry point. No cooldown or daily scan-count cap is applied. Recovery holds, provider reconciliation, saved-balance checks, and monthly request/credit limits still apply. Not a provider invoice cap; spending outside this scanner is not counted.'),zod.null()]).optional().describe('Shared limits for dashboard, command-line and continuous scans. Optional for older controllers.'),
   "authorized": zod.boolean(),
   "message": zod.string(),
-  "cooldownSeconds": zod.int(),
-  "dailyLimit": zod.int(),
-  "attemptsRemaining": zod.int(),
-  "nextAllowedAt": zod.string().nullable(),
   "job": zod.union([zod.object({
   "id": zod.string(),
   "state": zod.enum(['queued', 'running', 'succeeded', 'failed']),
@@ -1669,10 +1657,6 @@ export const StartManualScanResponse = zod.object({
   "budget": zod.union([zod.object({
   "blocked": zod.boolean(),
   "message": zod.string(),
-  "cooldownSeconds": zod.int(),
-  "dailyLimit": zod.int(),
-  "scansRemaining": zod.int(),
-  "nextAllowedAt": zod.string().nullable(),
   "recoveryHoldUntil": zod.string().nullable(),
   "providers": zod.array(zod.object({
   "provider": zod.enum(['parlay', 'gemini']),
@@ -1696,13 +1680,9 @@ export const StartManualScanResponse = zod.object({
   "estimatedCostUsedMicros": zod.int().optional(),
   "estimatedCostReservedMicros": zod.int().optional()
 }))
-}).describe('Locally recorded spending allowances shared by every scan entry point. Not a provider invoice cap; spending outside this scanner is not counted.'),zod.null()]).optional().describe('Shared limits for dashboard, command-line and continuous scans. Optional for older controllers.'),
+}).describe('Locally recorded monthly spending allowances shared by every scan entry point. No cooldown or daily scan-count cap is applied. Recovery holds, provider reconciliation, saved-balance checks, and monthly request/credit limits still apply. Not a provider invoice cap; spending outside this scanner is not counted.'),zod.null()]).optional().describe('Shared limits for dashboard, command-line and continuous scans. Optional for older controllers.'),
   "authorized": zod.boolean(),
   "message": zod.string(),
-  "cooldownSeconds": zod.int(),
-  "dailyLimit": zod.int(),
-  "attemptsRemaining": zod.int(),
-  "nextAllowedAt": zod.string().nullable(),
   "job": zod.union([zod.object({
   "id": zod.string(),
   "state": zod.enum(['queued', 'running', 'succeeded', 'failed']),

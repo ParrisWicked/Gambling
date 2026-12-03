@@ -42,7 +42,7 @@ function BudgetNotice({ budget }: { budget: BudgetStatus }) {
       data-testid="budget-notice" role={budget.blocked ? "alert" : "status"}>
       <p className="font-semibold">{budget.blocked ? `Paid scans blocked: ${budget.message}` : budget.message}</p>
       <p className="mt-1">
-        Shared by dashboard, command-line and continuous scans · {budget.scansRemaining} of {budget.dailyLimit} scans left in the rolling day
+        No cooldown or daily scan-attempt cap. Monthly provider budgets and verified saved-balance checks still apply.
         {budget.recoveryHoldUntil && ` · Recovery hold until ${new Date(budget.recoveryHoldUntil).toLocaleString()}`}
       </p>
       {parlay && <p className="mt-1" data-testid="budget-parlay">
@@ -127,7 +127,7 @@ export function ManualScan() {
   }
 
   const disabled = !data?.authorized || status.isError || !!active || start.isPending ||
-    !!data?.nextAllowedAt || data?.attemptsRemaining === 0 || !data?.credits || data.credits.blocked || data.budget?.blocked === true;
+    !data?.credits || data.credits.blocked || data.budget?.blocked === true;
   return (
     <section className="mb-6 rounded-lg border bg-card p-4" aria-labelledby="manual-scan-title">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -148,8 +148,7 @@ export function ManualScan() {
       <div className="mt-3 space-y-1 text-xs text-muted-foreground" aria-live="polite" role="status">
         <p>{status.isError ? "Scan status is temporarily unavailable. No new scan was requested; an existing scan may still finish." : data?.message ?? "Checking scan access…"}</p>
         {status.isError && <button className="font-semibold underline" onClick={() => void status.refetch()}>Check scan status again</button>}
-        {data && <p>{data.cooldownSeconds / 60}-minute cooldown · Maximum {data.dailyLimit} attempts per rolling 24 hours · {data.authorized ? `${data.attemptsRemaining} remaining` : "Sign-in required"}</p>}
-        {data?.nextAllowedAt && <p>Next permitted attempt: {new Date(data.nextAllowedAt).toLocaleString()}</p>}
+        {data && <p>{data.authorized ? "Owner access verified" : "Sign-in required"} · No daily scan cap or cooldown. Paid scans still require current-month usage reconciliation and available monthly budget.</p>}
         {job && <p className={job.state === "failed" ? "text-destructive" : "text-foreground"}>
           {job.message}
         </p>}
@@ -162,8 +161,8 @@ export function ManualScan() {
             <AlertDialogDescription>
               This requests current odds for four sports and two markets from ParlayAPI.
               It may consume paid credits even if no opportunities are found or the scan fails.
-              Exact credit cost depends on ParlayAPI billing. The attempt counts toward the
-              cooldown, rolling daily limit and monthly allowance shared with command-line scans. No Discord messages
+              Exact credit cost depends on ParlayAPI billing. Each scan counts against the
+              verified monthly request and credit allowance shared with command-line scans. No cooldown or daily scan-count cap applies. No Discord messages
               will be sent, no continuous scans will start, and no wagers will be placed.
               It also reads public Kalshi NBA/NHL game-winner data (no Kalshi account or trading key)
               to save observation-only hedge comparisons; no Kalshi orders are placed.

@@ -103,20 +103,18 @@ class SpendingTests(unittest.TestCase):
                          (len(SPORTS), 2 * len(SPORTS), 0))
         self.assertEqual(credit_status(self.conn)["remaining"], client.remaining)
 
-    def test_cli_continuous_and_dashboard_share_cooldown_and_daily_limit(self):
+    def test_repeated_scans_are_not_throttled_but_monthly_budget_still_applies(self):
         self.ready()
-        self.scan(FakeClient())
-        with self.assertRaisesRegex(BudgetBlocked, "cooldown"):
-            ScanBudget.admit(self.conn, "continuous", clock=self.clock(60))
-        code, _ = m.reserve(self.conn, str(uuid.uuid4()), lambda _: os.getpid(),
-                            now=self.now + 60, configured=True)
-        self.assertEqual(code, 429)
-        self.scan(FakeClient(remaining=470), offset=m.COOLDOWN, source="continuous")
-        self.scan(FakeClient(remaining=460), offset=2 * m.COOLDOWN)
-        with self.assertRaises(BudgetBlocked) as blocked:
-            ScanBudget.admit(self.conn, clock=self.clock(3 * m.COOLDOWN))
-        self.assertEqual(blocked.exception.code, 429)
-        self.assertEqual(budget_status(self.conn, self.now + 3 * m.COOLDOWN)["scansRemaining"], 0)
+        for i in range(5):
+            budget = ScanBudget.admit(
+                self.conn, "continuous" if i else "cli", clock=self.clock(i)
+            )
+            budget.finish()
+        self.assertEqual(self.count("SELECT COUNT(*) FROM spend_scans"), 5)
+        self.assertFalse(budget_status(self.conn, self.now + 10)["blocked"])
+        with patch.dict(os.environ, {"ARB_PARLAY_MONTHLY_REQUEST_LIMIT": "3"}):
+            with self.assertRaisesRegex(BudgetBlocked, "monthly allowance"):
+                ScanBudget.admit(self.conn, clock=self.clock(11))
 
     def test_monthly_allowance_reserves_whole_scan_before_work(self):
         self.ready()
@@ -144,16 +142,15 @@ class SpendingTests(unittest.TestCase):
         self.assertEqual(provider_status(self.conn, "parlay", self.now + 1)["creditsUsed"], 4)
         # The SDK's earlier quota must not be recorded for the failed request.
         self.assertIsNone(self.count("SELECT remaining FROM spend_requests WHERE state='failed'"))
-        later = self.clock(m.COOLDOWN + 1)
+        later = self.clock(1)
         self.assertEqual(credit_status(self.conn)["state"], "stale")
         with self.assertRaisesRegex(BudgetBlocked, "outdated or later spending"):
             ScanBudget.admit(self.conn, clock=later)
         # Explicit reconciliation (never automatic) restores trust; it does not reset limits.
         record_reconciliation(self.conn, "parlay", observed=time.time(), requests=10, credits=20,
                               remaining=450, evidence="provider usage page", clock=lambda: time.time() + 1)
-        self.assertEqual(budget_status(self.conn, self.now + 60)["scansRemaining"], 2)
-        with self.assertRaisesRegex(BudgetBlocked, "cooldown"):
-            ScanBudget.admit(self.conn, clock=self.clock(60))
+        self.assertFalse(budget_status(self.conn, time.time() + 2)["blocked"])
+        ScanBudget.admit(self.conn, clock=self.clock(60)).finish()
 
     def test_interrupted_scan_request_becomes_uncertain(self):
         self.ready()
@@ -182,7 +179,6 @@ class SpendingTests(unittest.TestCase):
         with self.assertRaises(BudgetBlocked):  # Rejected admission still persists cleanup.
             ScanBudget.admit(self.conn, clock=self.clock())
         self.assertEqual(self.count("SELECT state FROM spend_requests"), "uncertain")
-        before = budget_status(self.conn, self.now + 1)["scansRemaining"]
         # Documented workflow: status, observe provider usage afterwards, reconcile.
         with patch("builtins.print"):
             self.assertEqual(spending.main(["status"]), 0)
@@ -194,10 +190,8 @@ class SpendingTests(unittest.TestCase):
                 "reconcile", "--confirm", "--observed-at", observed, "--requests-used", "3",
                 "--credits-used", "6", "--remaining", "400", "--evidence", "provider usage page"]), 0)
         self.assertEqual(provider_status(self.conn, "parlay", time.time())["state"], "ready")
-        self.assertEqual(budget_status(self.conn, self.now + 1)["scansRemaining"], before)
-        with self.assertRaisesRegex(BudgetBlocked, "cooldown"):
-            ScanBudget.admit(self.conn, clock=self.clock(60))
-        ScanBudget.admit(self.conn, clock=self.clock(m.COOLDOWN + 1)).finish()
+        self.assertFalse(budget_status(self.conn, time.time() + 1)["blocked"])
+        ScanBudget.admit(self.conn, clock=self.clock(60)).finish()
 
     def test_reconcile_rejects_observation_before_interruption_was_closed(self):
         self.ready()
@@ -240,12 +234,24 @@ class SpendingTests(unittest.TestCase):
             results = list(pool.map(attempt, range(4)))
         self.assertEqual(results.count("ok"), 1)
 
+    def test_legacy_active_dashboard_job_still_blocks_cli_admission(self):
+        self.ready()
+        self.conn.execute(
+            """INSERT INTO dashboard_scan_jobs
+               (id,started,state,message,baseline) VALUES ('legacy-active',?,'running','running',0)""",
+            (self.now,),
+        )
+        self.conn.commit()
+        with self.assertRaisesRegex(BudgetBlocked, "active"):
+            ScanBudget.admit(self.conn, "cli", clock=self.clock())
+
     def test_dashboard_worker_claims_without_double_counting(self):
         self.ready()
         key = str(uuid.uuid4())
         code, _ = m.reserve(self.conn, key, lambda _: os.getpid(), now=self.now, configured=True)
         self.assertEqual(code, 202)
-        self.assertEqual(budget_status(self.conn, self.now)["scansRemaining"], 2)
+        self.assertTrue(budget_status(self.conn, self.now)["blocked"])
+        self.assertIn("active", budget_status(self.conn, self.now)["message"])
         # A CLI process (not launched by this worker) cannot use the reservation.
         with self.assertRaises(BudgetBlocked):
             ScanBudget.claim_dashboard(self.conn, key, clock=self.clock(1))
@@ -255,7 +261,7 @@ class SpendingTests(unittest.TestCase):
         budget = ScanBudget.claim_dashboard(self.conn, key, clock=self.clock(1))
         run_once(FakeClient(), self.conn, webhook_url="", budget=budget)
         budget.finish()
-        self.assertEqual(budget_status(self.conn, self.now + 2)["scansRemaining"], 2)
+        self.assertFalse(budget_status(self.conn, self.now + 2)["blocked"])
         self.assertEqual(self.count("SELECT COUNT(*) FROM spend_scans"), 1)
         self.assertEqual(self.count("SELECT COUNT(DISTINCT scan_id) FROM spend_requests"), 1)
         # A reservation cannot be claimed twice.
@@ -270,7 +276,7 @@ class SpendingTests(unittest.TestCase):
         reconcile_dead(self.conn, self.now + 120)
         self.conn.commit()
         self.assertEqual(self.count("SELECT state FROM spend_scans WHERE id=?", key), "failed")
-        self.assertEqual(budget_status(self.conn, self.now + 120)["scansRemaining"], 2)
+        self.assertFalse(budget_status(self.conn, self.now + 120)["blocked"])
 
     def test_reconciliation_before_restore_is_not_trusted(self):
         self.ready()

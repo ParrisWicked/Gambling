@@ -561,7 +561,7 @@ components:
         confirmCredits: { type: boolean, enum: [true] }
     ManualScanStatus:
       type: object
-      required: [authorized, message, cooldownSeconds, dailyLimit, attemptsRemaining, nextAllowedAt, job, credits]
+      required: [authorized, message, job, credits]
       properties:
         credits:
           oneOf:
@@ -574,10 +574,6 @@ components:
             - { type: "null" }
         authorized: { type: boolean }
         message: { type: string }
-        cooldownSeconds: { type: integer }
-        dailyLimit: { type: integer }
-        attemptsRemaining: { type: integer }
-        nextAllowedAt: { type: ["string", "null"] }
         job:
           oneOf:
             - { $ref: "#/components/schemas/ManualScanJob" }
@@ -600,15 +596,11 @@ components:
         message: { type: string }
     BudgetStatus:
       type: object
-      description: Locally recorded spending allowances shared by every scan entry point. Not a provider invoice cap; spending outside this scanner is not counted.
-      required: [blocked, message, cooldownSeconds, dailyLimit, scansRemaining, nextAllowedAt, recoveryHoldUntil, providers]
+      description: Locally recorded monthly spending allowances shared by every scan entry point. No cooldown or daily scan-count cap is applied. Recovery holds, provider reconciliation, saved-balance checks, and monthly request/credit limits still apply. Not a provider invoice cap; spending outside this scanner is not counted.
+      required: [blocked, message, recoveryHoldUntil, providers]
       properties:
         blocked: { type: boolean }
         message: { type: string }
-        cooldownSeconds: { type: integer }
-        dailyLimit: { type: integer }
-        scansRemaining: { type: integer }
-        nextAllowedAt: { type: ["string", "null"] }
         recoveryHoldUntil: { type: ["string", "null"] }
         providers:
           type: array

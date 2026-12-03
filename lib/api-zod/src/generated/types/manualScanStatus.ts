@@ -15,10 +15,5 @@ export interface ManualScanStatus {
   budget?: BudgetStatus | null;
   authorized: boolean;
   message: string;
-  cooldownSeconds: number;
-  dailyLimit: number;
-  attemptsRemaining: number;
-  /** @nullable */
-  nextAllowedAt: string | null;
   job: ManualScanJob | null;
 }

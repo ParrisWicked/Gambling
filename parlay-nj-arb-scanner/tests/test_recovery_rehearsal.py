@@ -112,7 +112,7 @@ class RehearsalTests(unittest.TestCase):
         report = self.run_drill()
         for result in report["checks"]["interruptedWork"].values():
             self.assertEqual(result, {"checked": 0, "result": "not_present_in_selected_snapshot"})
-        self.assertEqual(report["checks"]["attemptsRemaining"], 0)
+        self.assertTrue(report["checks"]["paidScansBlockedByRecoveryHold"])
         self.assert_isolated()
 
     def test_legacy_generation_migrates_only_isolated_copy(self):

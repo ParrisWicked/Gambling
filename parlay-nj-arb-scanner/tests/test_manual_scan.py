@@ -49,7 +49,13 @@ class ManualScanTests(unittest.TestCase):
                          now=now or self.now, configured=True)
 
     def finish(self):
-        self.conn.execute("UPDATE dashboard_scan_jobs SET state='succeeded',finished=?", (self.now,))
+        job_id = self.conn.execute(
+            "SELECT id FROM dashboard_scan_jobs ORDER BY started DESC LIMIT 1"
+        ).fetchone()[0]
+        self.conn.execute("UPDATE dashboard_scan_jobs SET state='succeeded',finished=? WHERE id=?",
+                          (self.now, job_id))
+        self.conn.execute("UPDATE spend_scans SET state='completed',finished=? WHERE id=?",
+                          (self.now, job_id))
         self.conn.commit()
         self.save_quota(self.now + 0.001)
 
@@ -58,35 +64,24 @@ class ManualScanTests(unittest.TestCase):
         self.assertEqual(self.reserve(key)[0], 202)
         self.assertEqual(self.reserve(key)[0], 202)
         self.finish()
-        self.assertEqual(self.reserve(key, self.now + m.WINDOW + 1)[0], 202)
+        self.assertEqual(self.reserve(key, self.now + 2)[0], 202)
         self.assertEqual(self.launches, [key])
+
+    def test_repeated_dashboard_scans_have_no_cooldown_or_daily_count_cap(self):
+        for i in range(5):
+            now = self.now + i
+            self.save_quota(now - 0.001)
+            self.assertEqual(self.reserve(now=now)[0], 202)
+            self.finish()
+        self.conn.close()
+        self.conn = m.connection()
+        self.assertEqual(self.reserve(now=self.now + 10)[0], 202)
+        self.assertEqual(len(self.launches), 6)
 
     def test_other_submission_conflicts_while_running(self):
         self.reserve()
         self.assertEqual(self.reserve()[0], 409)
         self.assertEqual(len(self.launches), 1)
-
-    def test_limits_survive_restart_and_include_failed_attempts(self):
-        for i in range(3):
-            self.save_quota(self.now + i * m.COOLDOWN - 0.001)
-            self.assertEqual(self.reserve(now=self.now + i * m.COOLDOWN)[0], 202)
-            self.conn.execute(
-                "UPDATE dashboard_scan_jobs SET state='failed',finished=? WHERE state='queued'",
-                (self.now + i * m.COOLDOWN + 0.1,),
-            )
-            self.conn.commit()
-        self.conn.close()
-        self.conn = m.connection()
-        self.assertEqual(self.reserve(now=self.now + 3 * m.COOLDOWN)[0], 429)
-        self.assertEqual(m.status(self.conn, self.now + 3 * m.COOLDOWN)["attemptsRemaining"], 0)
-        self.save_quota(self.now + m.WINDOW)
-        self.assertEqual(self.reserve(now=self.now + m.WINDOW + 1)[0], 202)
-
-    def test_cooldown_cannot_be_bypassed_by_new_request_id(self):
-        self.reserve()
-        self.finish()
-        self.assertEqual(self.reserve(now=self.now + m.COOLDOWN - 1)[0], 429)
-        self.assertEqual(self.reserve(now=self.now + m.COOLDOWN)[0], 202)
 
     def test_live_external_pid_lock_blocks_launch(self):
         with open(os.environ["ARB_LOCK_PATH"], "w") as handle:
@@ -94,20 +89,23 @@ class ManualScanTests(unittest.TestCase):
         self.assertEqual(self.reserve()[0], 409)
         self.assertFalse(self.launches)
 
-    def test_missing_key_fails_without_consuming_attempt(self):
+    def test_missing_key_fails_without_creating_job(self):
         code, _ = m.reserve(self.conn, str(uuid.uuid4()), self.launch, configured=False)
         self.assertEqual(code, 503)
-        self.assertEqual(m.status(self.conn)["attemptsRemaining"], m.DAILY_LIMIT)
         self.assertFalse(self.launches)
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM dashboard_scan_jobs").fetchone()[0], 0)
+        self.assertNotIn("attemptsRemaining", m.status(self.conn))
+        self.assertNotIn("nextAllowedAt", m.status(self.conn))
 
-    def test_dead_worker_becomes_failed_and_does_not_reset_limits(self):
-        self.reserve()
-        self.conn.execute("UPDATE dashboard_scan_jobs SET birth='not-this-process'")
+    def test_dead_worker_is_closed_and_new_submission_can_start_after_handoff(self):
+        key = str(uuid.uuid4())
+        self.assertEqual(self.reserve(key)[0], 202)
+        self.conn.execute("UPDATE dashboard_scan_jobs SET birth='not-this-process' WHERE id=?", (key,))
         self.conn.commit()
         m.reconcile(self.conn, self.now + 1)
         self.conn.commit()
         self.assertEqual(m.status(self.conn, self.now + 1)["job"]["state"], "failed")
-        self.assertEqual(self.reserve(now=self.now + 2)[0], 429)
+        self.assertEqual(self.reserve(now=self.now + m.HANDOFF_SECONDS + 1)[0], 202)
 
     def test_simultaneous_connections_reserve_only_one_worker(self):
         def attempt(_):
@@ -138,13 +136,17 @@ class ManualScanTests(unittest.TestCase):
             m.worker(key)
             run.assert_not_called()
 
-    def test_worker_timeout_retains_limits(self):
+    def test_worker_timeout_is_terminal_without_attempt_throttling(self):
         key = str(uuid.uuid4())
         self.reserve(key)
         with patch.object(m.subprocess, "run", side_effect=m.subprocess.TimeoutExpired("scanner", 180)):
             m.worker(key)
         self.assertIn("time limit", m.status(self.conn)["job"]["message"])
-        self.assertEqual(self.reserve()[0], 429)
+        # The mocked worker made no provider request, so end its reservation.
+        self.conn.execute("UPDATE spend_scans SET state='failed',finished=? WHERE id=?",
+                          (self.now + 180, key))
+        self.conn.commit()
+        self.assertEqual(self.reserve(now=self.now + 181)[0], 202)
 
     def test_worker_success_requires_saved_success_for_every_sport(self):
         key = str(uuid.uuid4())

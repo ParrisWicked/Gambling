@@ -48,7 +48,7 @@ class RecoveryTests(unittest.TestCase):
         for i, key in enumerate(self.ids):
             conn.execute("""INSERT INTO dashboard_scan_jobs
                 (id,started,state,pid,birth,message,baseline) VALUES (?,?,?,123,'old','saved',1)""",
-                         (key, self.now - (2 - i) * manual.COOLDOWN, ["failed", "succeeded", "running"][i]))
+                         (key, self.now - (2 - i) * 30, ["failed", "succeeded", "running"][i]))
         conn.commit()
         conn.close()
 
@@ -132,21 +132,24 @@ class RecoveryTests(unittest.TestCase):
             self.assertEqual(manual.reserve(conn, self.ids[-1], launch, now=self.now + 1, configured=True)[0], 202)
             self.assertEqual(manual.reserve(conn, str(uuid.uuid4()), launch, now=self.now + 1, configured=True)[0], 429)
             status = manual.status(conn, self.now + 1)
-            self.assertEqual(status["attemptsRemaining"], 0)
+            self.assertTrue(status["budget"]["blocked"])
+            self.assertIsNotNone(status["budget"]["recoveryHoldUntil"])
             self.assertIn("Recovery safety hold", status["message"])
         finally:
             conn.close()
         conn = manual.connection()  # The hold survives a restart.
-        self.assertEqual(manual.status(conn, self.now + 2)["attemptsRemaining"], 0)
-        self.assertIsNone(manual.status(conn, self.now + RECOVERY_WINDOW + 60)["nextAllowedAt"])
-        self.assertEqual(manual.status(conn, self.now + RECOVERY_WINDOW + 60)["attemptsRemaining"], 3)
+        self.assertIsNotNone(manual.status(conn, self.now + 2)["budget"]["recoveryHoldUntil"])
+        after_hold = manual.status(conn, self.now + RECOVERY_WINDOW + 60)
+        self.assertIsNone(after_hold["budget"]["recoveryHoldUntil"])
+        self.assertEqual(after_hold["budget"]["providers"][0]["state"], "reconcile")
+        self.assertTrue(after_hold["budget"]["blocked"])
         # Restoring the original IDs also preserves AUTOINCREMENT continuity.
         conn.execute("INSERT INTO scan_runs(ran_at,sport) VALUES ('after','basketball_nba')")
         self.assertEqual(conn.execute("SELECT MAX(id) FROM scan_runs").fetchone()[0], 2)
         conn.commit()
         conn.close()
 
-    def test_old_snapshot_cannot_grant_fresh_attempts(self):
+    def test_old_snapshot_keeps_recovery_hold_after_scan_history_ages_out(self):
         conn = init_db(str(self.database))
         conn.execute("UPDATE dashboard_scan_jobs SET started=started-1000000")
         conn.commit()
@@ -155,7 +158,9 @@ class RecoveryTests(unittest.TestCase):
         self.restore_store()
         conn = connect_store(self.target)
         conn.row_factory = sqlite3.Row
-        self.assertEqual(manual.status(conn, self.now + 1)["attemptsRemaining"], 0)
+        status = manual.status(conn, self.now + 1)
+        self.assertIsNotNone(status["budget"]["recoveryHoldUntil"])
+        self.assertTrue(status["budget"]["blocked"])
         conn.close()
 
     def test_live_wal_backup_is_consistent_and_self_contained(self):
@@ -267,7 +272,9 @@ class RecoveryTests(unittest.TestCase):
         validate_store(conn)
         self.assertEqual(conn.execute("SELECT value FROM schema_meta WHERE key='schema_version'").fetchone()[0], str(SCHEMA_VERSION))
         conn.row_factory = sqlite3.Row
-        self.assertEqual(manual.status(conn, self.now + 1)["attemptsRemaining"], 0)
+        status = manual.status(conn, self.now + 1)
+        self.assertIsNotNone(status["budget"]["recoveryHoldUntil"])
+        self.assertTrue(status["budget"]["blocked"])
         conn.close()
 
     def test_publication_failure_leaves_no_partial_snapshot(self):

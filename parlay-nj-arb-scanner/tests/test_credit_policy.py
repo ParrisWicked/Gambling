@@ -61,8 +61,8 @@ class CreditPolicyTests(unittest.TestCase):
         self.launch.assert_not_called()
         self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM dashboard_scan_jobs").fetchone()[0], 0)
         status = manual_scan.status(self.conn, self.now.timestamp())
-        self.assertEqual(status["attemptsRemaining"], 3)
-        self.assertIsNone(status["nextAllowedAt"])
+        self.assertNotIn("attemptsRemaining", status)
+        self.assertNotIn("nextAllowedAt", status)
 
     def test_missing_balance_and_empty_history_fail_closed_without_spending(self):
         self.assert_rejected("missing")
@@ -145,11 +145,13 @@ class CreditPolicyTests(unittest.TestCase):
         self.assertEqual(self.start(key)[0], 202)
         # The worker's scanner claimed the reservation, sent a request and died.
         self.conn.execute("UPDATE dashboard_scan_jobs SET state='failed'")
+        self.conn.execute("UPDATE spend_scans SET state='failed',finished=? WHERE id=?",
+                          (self.now.timestamp() + 1, key))
         self.conn.execute(
             "INSERT INTO spend_requests(id,scan_id,provider,created,state,credits,tokens) "
             "VALUES ('r1',?,'parlay',?,'uncertain',2,0)", (key, self.now.timestamp() + 1))
         self.conn.commit()
-        later = self.now + timedelta(seconds=manual_scan.COOLDOWN)
+        later = self.now + timedelta(seconds=2)
         credits = credit_status(self.conn, later)
         self.assertEqual(credits["state"], "stale")
         self.assertTrue(credits["blocked"])
@@ -157,7 +159,7 @@ class CreditPolicyTests(unittest.TestCase):
             self.conn, str(uuid.uuid4()), self.launch, now=later.timestamp(), configured=True,
         )
         self.assertEqual(code, 409)
-        self.assertEqual(manual_scan.status(self.conn, later.timestamp())["attemptsRemaining"], 2)
+        self.assertTrue(manual_scan.status(self.conn, later.timestamp())["budget"]["providers"][0]["blocked"])
         self.assertEqual(self.launch.call_count, 1)
 
     def test_dashboard_and_controller_share_readonly_policy(self):
@@ -190,7 +192,7 @@ class CreditPolicyTests(unittest.TestCase):
             (finished.timestamp(), key),
         )
         self.conn.commit()
-        later = self.now + timedelta(seconds=manual_scan.COOLDOWN + 1)
+        later = self.now + timedelta(seconds=manual_scan.TIMEOUT + 1)
         code, _ = manual_scan.reserve(
             self.conn, str(uuid.uuid4()), self.launch, now=later.timestamp(), configured=True,
         )
@@ -202,7 +204,7 @@ class CreditPolicyTests(unittest.TestCase):
         self.assertTrue(credits["blocked"])
         self.assertEqual(self.conn.execute("SELECT state FROM spend_requests WHERE id='lost'").fetchone()[0], "uncertain")
         self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM dashboard_scan_jobs").fetchone()[0], 1)
-        self.assertEqual(manual_scan.status(self.conn, later.timestamp())["attemptsRemaining"], 2)
+        self.assertTrue(manual_scan.status(self.conn, later.timestamp())["budget"]["providers"][0]["blocked"])
         self.assertEqual(self.launch.call_count, 1)
         # Replaying the accepted ID remains safe and does not launch a worker.
         self.assertEqual(manual_scan.reserve(

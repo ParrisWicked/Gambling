@@ -34,17 +34,18 @@ Failed/interrupted attempts require quota newer than their finish, even if some
 sports saved results before the failure: later unsaved requests may have spent
 more credits. A failed attempt without a recorded finish also fails closed.
 The latest scan row is authoritative: an older high balance is never substituted
-when a newer response omits quota. These rejections do not create an attempt or
-start a cooldown. Already accepted request IDs remain idempotent.
+when a newer response omits quota. These rejections do not create a scan job.
+Already accepted request IDs remain idempotent.
 
 If paused, an operator must independently verify provider balance/configuration
 and explicitly authorize a command-line scan to save new quota, or wait for a
 separately authorized scan to do so. **That scan is paid, not a free balance
 check.** The dashboard never runs it automatically. No local policy can guarantee
 actual billing or account for spending by another application using the same key;
-the configurable cost is only an estimate. The guard applies to dashboard starts,
-not direct command-line scans. Existing confirmation, owner access, locks,
-cooldown, rolling attempt limits and `--once --no-alerts` remain required.
+the configurable cost is only an estimate. Owner verification and the browser
+confirmation apply to dashboard starts; direct command-line starts still use the
+shared monthly budget, saved-balance checks, single-worker lock and recovery hold.
+The dashboard never starts automatically.
 
 ## Owner access
 
@@ -73,9 +74,11 @@ other dashboard pages. Sign-out returns to the root and clears cached data.
   `X-Scanner-Intent: manual-scan`; cross-origin browser submissions are rejected.
 - Only one active dashboard attempt is allowed across API processes sharing
   this SQLite store. The scanner PID lock also excludes command-line scans.
-- Limits are global for the shared API key: 15 minutes between attempt starts,
-  three starts per rolling 24 hours. Failed and interrupted starts still count.
-  Reusing a UUID never starts another job. Limits persist across server restarts.
+- There is no local cooldown or daily scan-count cap. Every paid provider request
+  must still fit the verified monthly request/credit allowance and pass the
+  saved-balance check; provider-side limits and charges also apply.
+- Reusing a UUID never starts another job. Request and monthly spending evidence
+  persist across server restarts.
 - A detached bounded worker survives an API restart and saves status in the
   existing scanner SQLite database, in a separate additive table.
 - The only scanner command is `python src/arb_alert_bot.py --once --no-alerts`.
@@ -84,9 +87,10 @@ other dashboard pages. Sign-out returns to the root and clears cached data.
   retained. A dead worker is marked interrupted when status is next read.
 - There is no continuous-scan route, alert toggle, arbitrary command/flags,
   background schedule, or wager capability.
-- One attempt requests four sports with two markets each. The provider sets
-  actual credit charges; these are scan-count limits, not a guaranteed credit
-  spending cap. Shell scans do not count against the dashboard attempt quota.
+- One scan requests four sports with two markets each. The provider sets actual
+  credit charges; local monthly ceilings and saved balances are estimates, not
+  a guaranteed provider invoice cap. Dashboard, shell and continuous scans share
+  the same monthly spending ledger.
 - The scan also reads public NBA/NHL Kalshi market data, without trading
   credentials or orders; see [Kalshi scope and math](KALSHI.md).
 - `/api/scanner/hedges/calculate` is a separate owner-only POST: it reads a saved
@@ -114,12 +118,12 @@ hold, because recent attempts cannot be proven absent.
 Restores require all scanner/API processes stopped and explicit acknowledgement
 that history returns to the snapshot date. A healthy existing target is saved
 as a separate verified rescue snapshot before replacement. Queued/running
-attempts become failed/interrupted, never restarted, and still count. Every
+attempts become failed/interrupted, never restarted. Every
 restore pauses dashboard scans for at least 24 hours to cover potentially
 missing attempts made after the backup; restarting the server does not remove
-this hold. Status reports zero attempts remaining and the hold expiry. Restoring
+this hold. Status reports the hold expiry. Restoring
 the same backup again starts a new 24-hour hold, never shortens an existing one,
-and does not spend credits. Shell scans remain outside dashboard limits.
+and does not spend credits. The hold blocks scans from every entry point.
 
 ## Offline verification
 
@@ -145,4 +149,4 @@ anything. Restore those environment variables and restart the API after the
 test. Never leave the substitute enabled or mix test observations into the real
 SQLite database.
 
-Cooldown, rolling-day, monthly and per-request limits are shared with command-line and continuous scans; see `SPENDING.md` for settings and the audited reconciliation that is required before paid scans.
+Monthly and per-request spending checks are shared with command-line and continuous scans; there is no local cooldown or daily scan-count cap. See `SPENDING.md` for current-month reconciliation requirements.

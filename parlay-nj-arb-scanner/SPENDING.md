@@ -10,13 +10,14 @@ per-sport bounds.
 
 | Control | Setting (default) | Notes |
 | --- | --- | --- |
-| Cooldown between scan starts | `ARB_SCAN_COOLDOWN_SECONDS` (900) | Shared by all entry points. |
-| Scans per rolling 24 hours | `ARB_SCAN_DAILY_LIMIT` (3) | Failed and blocked-mid-way scans still count. A continuous loop waits and retries without making requests. |
 | Credits reserved per request | `ARB_PARLAY_CREDITS_PER_REQUEST` (2) | A scan reserves one request per sport and `max(ARB_SCAN_ESTIMATED_CREDITS, sports × this)` credits before starting. |
 | Monthly ParlayAPI requests / credits | `ARB_PARLAY_MONTHLY_REQUEST_LIMIT` (120) / `ARB_PARLAY_MONTHLY_CREDIT_LIMIT` (240) | UTC calendar month. A scan is refused if its whole reservation would not fit. `0` disables paid scans. |
 | Saved-balance reserve | `ARB_CREDIT_RESERVE`, `ARB_CREDIT_MAX_AGE_SECONDS` | Checked at admission and again before every request. |
 | Gemini monthly requests / tokens | `ARB_GEMINI_MONTHLY_REQUEST_LIMIT`, `ARB_GEMINI_MONTHLY_TOKEN_LIMIT` (0) | Both default to 0; Gemini remains disabled until explicitly configured. |
 | Gemini estimated cost | `ARB_GEMINI_ESTIMATED_COST_MICROS_PER_CALL`, `ARB_GEMINI_MONTHLY_ESTIMATED_COST_MICROS` (0) | Owner-configured estimate in USD millionths, reserved in the same SQLite spending ledger. This is not Replit's invoice or an invoice cap. |
+
+The legacy `ARB_SCAN_COOLDOWN_SECONDS` and `ARB_SCAN_DAILY_LIMIT` variables are
+ignored; scans have no local cooldown or daily attempt cap.
 
 Each request is written to the ledger as `in_flight` **before** the network
 call and settled afterwards (no write transaction is held during I/O):
@@ -47,8 +48,9 @@ provider as well if they offer one.
    else that uses the same key.
 3. `ARB_PARLAY_CREDITS_PER_REQUEST` should be at least the highest cost you have
    seen for one odds request (2 markets → typically 2).
-4. Continuous mode is bounded by the same daily limit; raise
-   `ARB_SCAN_DAILY_LIMIT` deliberately if you want more frequent scans.
+4. Scan frequency is not limited by a local cooldown or daily scan-count cap.
+   Monthly request and credit allowances, current reconciliation, saved balance,
+   recovery holds and the provider's own controls still gate each paid request.
 
 ## Reconciliation (required before paid provider requests)
 
@@ -85,8 +87,8 @@ python -m src.spending reconcile --confirm \
 
 The observation must be after the last recorded request or scan ended and in
 the current UTC month. Each checkpoint is kept as an audit record. It replaces
-the monthly totals and balance evidence only; cooldowns and rolling-day limits
-are never reset.
+the monthly totals and balance evidence only; recovery holds and active worker
+reservations are never reset.
 
 `python -m src.spending status` prints the current budget and credit state
 without making any provider request.

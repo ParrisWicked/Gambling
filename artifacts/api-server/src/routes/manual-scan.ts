@@ -20,7 +20,7 @@ export function createManualScanRouter(command: Command = manualScanCommand): IR
         message: res.locals.scannerPrincipal?.subject
           ? "This account is not the verified scanner owner. Paid scans are locked."
           : "Sign in with the verified owner account to run a paid scan.",
-        cooldownSeconds: 900, dailyLimit: 3, attemptsRemaining: 0, nextAllowedAt: null, job: null,
+        job: null,
         credits: null, budget: null,
       }));
       return;

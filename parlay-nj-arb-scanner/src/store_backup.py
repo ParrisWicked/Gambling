@@ -185,7 +185,7 @@ def restore(database, source, *, offline=False, accept_snapshot_history=False):
             staged.execute(
                 """UPDATE dashboard_scan_jobs SET state='failed',pid=NULL,birth=NULL,
                    finished=?,message=? WHERE state IN ('queued','running')""",
-                (time.time(), "Interrupted by recovery. Credits may have been consumed; this attempt still counts."),
+                (time.time(), "Interrupted by recovery. Credits may have been consumed; saved results are retained."),
             )
             # Restored reservations belong to old processes: their spending is
             # uncertain and monthly totals need a post-restore reconciliation.
