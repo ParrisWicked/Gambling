@@ -223,6 +223,11 @@ and deployment images.
 
 ## Storage dependency upgrade check
 
+For protection against an administrator deleting the entire App Storage bucket,
+see [Separately protected recovery copy](RECOVERY_COPY.md). Keeping every
+generation is not immutable retention. The assessment and approval checklist
+there do **not** mean a second copy or retention lock has been configured.
+
 Before accepting an upgrade to `@google-cloud/storage` (or changing the backup
 transport/authentication), run this **opt-in** check from the workspace root
 in an environment with private App Storage and the Replit sidecar available:
