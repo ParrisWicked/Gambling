@@ -53,7 +53,7 @@ export default function Overview() {
           <EmptyPanel
             title={empty ? "Nothing recorded yet, and that is expected" : "No opportunities saved"}
             body={empty
-              ? <>No saved scan history is available. The controlled scan action above requires sign-in and explicit credit-use confirmation. Refreshing saved data never spends credits.</>
+              ? <>No saved scan history is available. Visit the <Link href="/scan" className="font-semibold text-accent underline underline-offset-2">Scan page</Link> to review access and request one scan with explicit credit-use confirmation. Refreshing saved data never spends credits.</>
               : <>Scans have run, but none cleared the minimum ROI of {data.settings.minRoiPct}% within the quote age limit. That is the normal outcome for most scans.</>}
             command={data.settings.scanCommand}
           />

@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { ChevronDown, Search, Calculator, AlertTriangle, ExternalLink, Info } from "lucide-react";
 import { useCalculateScannerHedge } from "@workspace/api-client-react";
 import type { HedgeComparison, HedgeSizing, HedgeCalculation } from "@workspace/api-client-react";
-import { useLocation } from "wouter";
+import { Link, useLocation } from "wouter";
 import { PageHead, EmptyPanel } from "@/components/shell";
 import { DownloadActions } from "@/components/download-actions";
 import { useScanner, money, pct, american, num, ago, stamp } from "@/lib/scanner";
@@ -67,7 +67,7 @@ export default function Hedges() {
 
       {comps.length === 0 ? (
         <EmptyPanel title="No saved Kalshi comparisons yet"
-          body={<>Comparisons appear after a confirmed scan finds an NBA or NHL pregame game-winner market on both a NJ sportsbook and Kalshi. Use the existing <b className="text-foreground">Run scan</b> action above. This page only reads saved data and never starts a scan on its own.</>} />
+          body={<>Comparisons appear after a confirmed scan finds an NBA or NHL pregame game-winner market on both a NJ sportsbook and Kalshi. Visit <Link href="/scan" className="font-semibold text-accent underline underline-offset-2">Scan</Link> to review status and the confirmed scan control. This page only reads saved data and never starts a scan on its own.</>} />
       ) : (
         <div className="grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
           <section className="min-w-0">
