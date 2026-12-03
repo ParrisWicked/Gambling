@@ -8,7 +8,7 @@
     "build": "node ./build.mjs",
     "start": "node --enable-source-maps ./dist/index.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node test.mjs && node --test tests/backup-storage-integration.test.mjs",
+    "test": "node test.mjs && node --test tests/backup-storage-integration.test.mjs tests/backup-storage-errors.test.mjs",
     "test:backup-storage:integration": "node backup-storage-integration.mjs"
   },
   "dependencies": {

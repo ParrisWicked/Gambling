@@ -1,11 +1,14 @@
 """Off-machine backup drills: synthetic store, in-memory cloud, blocked sockets."""
 
 import fcntl
+import io
 import json
 import os
 import sqlite3
+import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
@@ -258,6 +261,36 @@ class RemoteBackupTests(unittest.TestCase):
         with patch("sys.stdout"):
             with self.assertRaises(KeyboardInterrupt):
                 remote.schedule(3600, lambda: {"object": "test", "verifiedAt": "now"}, stop)
+
+    def test_transport_child_output_is_not_relayed_on_failure(self):
+        synthetic_private = (
+            "Authorization: Bearer SYNTHETIC_ACCESS_TOKEN "
+            "X-Goog-Signature=SYNTHETIC_SIGNATURE "
+            "https://storage.invalid/object?X-Goog-Credential=SYNTHETIC_CREDENTIAL "
+            "/synthetic/private/database.sqlite3"
+        )
+        child = type("FakeChild", (), {
+            "returncode": 17,
+            "stdout": f"child stdout {synthetic_private}".encode(),
+            "stderr": f"child stderr {synthetic_private}".encode(),
+        })()
+        stdout = io.StringIO()
+        stderr = io.StringIO()
+        with patch.object(sys, "argv", ["store_backup_remote", "list"]), \
+             patch.object(remote.subprocess, "run", return_value=child), \
+             redirect_stdout(stdout), redirect_stderr(stderr), \
+             self.assertRaises(SystemExit) as raised:
+            remote.main()
+
+        self.assertEqual(raised.exception.code, 1)
+        self.assertEqual(stdout.getvalue(), "")
+        self.assertEqual(stderr.getvalue(),
+                         "Backup operation failed. Check the store, private storage access and destination; no restore or scan was performed.\n")
+        for private in ("SYNTHETIC_ACCESS_TOKEN", "SYNTHETIC_SIGNATURE",
+                        "SYNTHETIC_CREDENTIAL", "storage.invalid",
+                        "/synthetic/private/database.sqlite3", "child stdout",
+                        "child stderr"):
+            self.assertNotIn(private, stdout.getvalue() + stderr.getvalue())
 
 
 if __name__ == "__main__":

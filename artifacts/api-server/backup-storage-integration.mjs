@@ -10,6 +10,22 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
 
 const here = dirname(fileURLToPath(import.meta.url));
+const SAFE_PASS_LABELS = new Set([
+  "PASS synthetic wal store initialized with python networking blocked",
+  "PASS isolated private prefix starts empty",
+  "PASS real crc32c upload readback and receipt listing",
+  "PASS create only rejects snapshot and receipt overwrite",
+  "PASS sha256 size manifest and offline sqlite integrity",
+  "PASS digest and sqlite tampering fail closed",
+  "PASS synthetic source unchanged and no scan jobs created",
+]);
+const SAFE_FAILURE_MESSAGES = new Set([
+  "Opt in with ARB_BACKUP_STORAGE_INTEGRATION=1; this check writes small private synthetic cloud objects.",
+  "Invalid integration run identifier.",
+  "A valid private App Storage directory is required.",
+  "Integration directory overlaps public storage.",
+  "Private storage integration failed. Check sidecar access, installed SDK compatibility and private storage configuration.",
+]);
 
 export function integrationEnvironment(env, runId) {
   if (env.ARB_BACKUP_STORAGE_INTEGRATION !== "1") {
@@ -44,14 +60,16 @@ export function integrationEnvironment(env, runId) {
   };
 }
 
-export async function main(env = process.env) {
+export async function main(env = process.env, testDependencies = {}) {
   let buildDir;
   let dataDir;
+  const writeStdout = testDependencies.writeStdout ?? ((text) => process.stdout.write(text));
+  const writeStderr = testDependencies.writeStderr ?? ((text) => process.stderr.write(text));
   try {
     const childEnv = integrationEnvironment(env, randomUUID().replaceAll("-", ""));
     // Keep the SDK external exactly as in build.mjs. Put the transient bundle
     // beside node_modules so Node resolves the candidate installed SDK.
-    const { build } = await import("esbuild");
+    const build = testDependencies.build ?? (await import("esbuild")).build;
     buildDir = await mkdtemp(join(here, "node_modules/.backup-storage-check-"));
     dataDir = await mkdtemp(join(tmpdir(), "parlay-backup-storage-check-"));
     const outfile = join(buildDir, "backup-storage.mjs");
@@ -63,7 +81,8 @@ export async function main(env = process.env) {
     childEnv.ARB_BACKUP_TRANSPORT = outfile;
     childEnv.ARB_DB_PATH = join(dataDir, "source.sqlite3");
     const scanner = resolve(here, "../../parlay-nj-arb-scanner");
-    const result = spawnSync("python", [
+    const runChild = testDependencies.spawnSync ?? spawnSync;
+    const result = runChild("python", [
       "-m", "integration.backup_storage", dataDir,
     ], {
       cwd: scanner, env: childEnv, encoding: "utf8", timeout: 900_000,
@@ -71,18 +90,18 @@ export async function main(env = process.env) {
     });
     // Never relay arbitrary Python/SDK errors or environment values.
     const checks = (result.stdout ?? "").split("\n")
-      .filter((line) => /^PASS [a-z0-9 -]+$/.test(line));
-    for (const check of checks) process.stdout.write(`${check}\n`);
+      .filter((line) => SAFE_PASS_LABELS.has(line));
+    for (const check of checks) writeStdout(`${check}\n`);
     if (result.status !== 0 || result.error) {
       throw new Error("Private storage integration failed. Check sidecar access, installed SDK compatibility and private storage configuration.");
     }
-    process.stdout.write("PASS private synthetic storage integration\n");
+    writeStdout("PASS private synthetic storage integration\n");
     return 0;
   } catch (error) {
     // Only our own fixed messages are safe; never print a provider error object.
-    const message = error instanceof Error && /^(Opt in with |Invalid integration |A valid private |Integration directory |Private storage integration failed)/.test(error.message)
+    const message = error instanceof Error && SAFE_FAILURE_MESSAGES.has(error.message)
       ? error.message : "Private storage integration could not start. Check Python, Node and build dependencies.";
-    process.stderr.write(`${message}\n`);
+    writeStderr(`${message}\n`);
     return 1;
   } finally {
     if (dataDir) await rm(dataDir, { recursive: true, force: true });
