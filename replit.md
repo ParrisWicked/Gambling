@@ -52,6 +52,7 @@ _Populate as you build — non-obvious choices a reader couldn't infer from the 
 ## User preferences
 
 - Choose the best option yourself instead of asking, and let queued tasks start automatically.
+- The user wants ongoing and future task work to use Free mode, not Power or Max.
 
 ## Gotchas
 
