@@ -154,6 +154,10 @@ def restore(database, source, *, offline=False, accept_snapshot_history=False):
             if version == 4:
                 from .sheet_snapshots import migrate_table
                 migrate_table(staged)
+            if version < 6:
+                from .spending_schema import migrate_tables
+                migrate_tables(staged)
+            if version < SCHEMA_VERSION:
                 staged.execute("UPDATE schema_meta SET value=? WHERE key='schema_version'", (str(SCHEMA_VERSION),))
             hold_until = max(time.time() + RECOVERY_WINDOW, recovery_hold(staged))
             staged.execute("DELETE FROM schema_meta WHERE key=?", (MANIFEST_KEY,))
@@ -170,6 +174,12 @@ def restore(database, source, *, offline=False, accept_snapshot_history=False):
                    finished=?,message=? WHERE state IN ('queued','running')""",
                 (time.time(), "Interrupted by recovery. Credits may have been consumed; this attempt still counts."),
             )
+            # Restored reservations belong to old processes: their spending is
+            # uncertain and monthly totals need a post-restore reconciliation.
+            staged.execute("""UPDATE spend_requests SET state='uncertain',finished=?
+                              WHERE state='in_flight'""", (time.time(),))
+            staged.execute("""UPDATE spend_scans SET state='failed',pid=NULL,birth=NULL,finished=?
+                              WHERE state IN ('queued','running')""", (time.time(),))
             staged.commit()
             validate_store(staged)
         finally:

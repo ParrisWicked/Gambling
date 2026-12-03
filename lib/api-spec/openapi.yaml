@@ -261,6 +261,11 @@ components:
           oneOf:
             - { $ref: "#/components/schemas/CreditStatus" }
             - { type: "null" }
+        budget:
+          description: Shared limits for dashboard, command-line and continuous scans. Optional for older controllers.
+          oneOf:
+            - { $ref: "#/components/schemas/BudgetStatus" }
+            - { type: "null" }
         authorized: { type: boolean }
         message: { type: string }
         cooldownSeconds: { type: integer }
@@ -287,6 +292,41 @@ components:
         maxAgeSeconds: { type: integer, minimum: 1 }
         blocked: { type: boolean }
         message: { type: string }
+    BudgetStatus:
+      type: object
+      description: Locally recorded spending allowances shared by every scan entry point. Not a provider invoice cap; spending outside this scanner is not counted.
+      required: [blocked, message, cooldownSeconds, dailyLimit, scansRemaining, nextAllowedAt, recoveryHoldUntil, providers]
+      properties:
+        blocked: { type: boolean }
+        message: { type: string }
+        cooldownSeconds: { type: integer }
+        dailyLimit: { type: integer }
+        scansRemaining: { type: integer }
+        nextAllowedAt: { type: ["string", "null"] }
+        recoveryHoldUntil: { type: ["string", "null"] }
+        providers:
+          type: array
+          items: { $ref: "#/components/schemas/ProviderBudget" }
+    ProviderBudget:
+      type: object
+      required: [provider, enabled, month, state, blocked, message, reconciledAt, requestsLimit, requestsUsed, requestsReserved, creditsLimit, creditsUsed, creditsReserved, tokensLimit, tokensUsed, tokensReserved]
+      properties:
+        provider: { type: string, enum: [parlay, gemini] }
+        enabled: { type: boolean }
+        month: { type: string }
+        state: { type: string, enum: [ready, reconcile, uncertain, limit, disabled] }
+        blocked: { type: boolean }
+        message: { type: string }
+        reconciledAt: { type: ["string", "null"] }
+        requestsLimit: { type: integer }
+        requestsUsed: { type: integer }
+        requestsReserved: { type: integer }
+        creditsLimit: { type: integer }
+        creditsUsed: { type: integer }
+        creditsReserved: { type: integer }
+        tokensLimit: { type: integer }
+        tokensUsed: { type: integer }
+        tokensReserved: { type: integer }
     ManualScanJob:
       type: object
       required: [id, state, startedAt, finishedAt, message]

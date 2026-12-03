@@ -19,7 +19,11 @@ from pathlib import Path
 from .arb_alert_bot import SPORTS, init_db, runtime_path
 from .store import recovery_hold
 from .credit_policy import credit_status
+from .spending import HANDOFF_SECONDS, BudgetBlocked, admit_locked, reconcile_dead
+from .spending_status import budget_status
 
+# Defaults only; shared limits come from ARB_SCAN_COOLDOWN_SECONDS and
+# ARB_SCAN_DAILY_LIMIT and apply to dashboard, CLI and continuous scans alike.
 COOLDOWN = 15 * 60
 DAILY_LIMIT = 3
 WINDOW = 24 * 60 * 60
@@ -47,6 +51,7 @@ def process_birth(pid):
 
 
 def reconcile(conn, now):
+    reconcile_dead(conn, now)
     for row in conn.execute(
         "SELECT * FROM dashboard_scan_jobs WHERE state IN ('queued','running')"
     ).fetchall():
@@ -59,14 +64,8 @@ def reconcile(conn, now):
 
 def status(conn, now=None):
     now = now or time.time()
-    rows = conn.execute("SELECT * FROM dashboard_scan_jobs ORDER BY started DESC").fetchall()
-    recent = [row for row in rows if row["started"] > now - WINDOW]
-    latest = rows[0] if rows else None
-    next_at = max(
-        latest["started"] + COOLDOWN if latest else 0,
-        recent[DAILY_LIMIT - 1]["started"] + WINDOW if len(recent) >= DAILY_LIMIT else 0,
-        recovery_hold(conn),
-    )
+    latest = conn.execute("SELECT * FROM dashboard_scan_jobs ORDER BY started DESC LIMIT 1").fetchone()
+    budget = budget_status(conn, now)
     recovering = recovery_hold(conn) > now
     job = None
     if latest:
@@ -78,14 +77,15 @@ def status(conn, now=None):
                    finishedAt=iso(latest["finished"]), message=message)
     return dict(
         authorized=True, message=(
-            "Recovery safety hold: dashboard scans are paused for 24 hours after restore "
+            "Recovery safety hold: paid scans are paused for 24 hours after restore "
             "because attempts after the snapshot may be missing. Discord is disabled."
-            if recovering else "Each scan may consume paid ParlayAPI credits. Discord is disabled."
+            if recovering else "Each scan may consume paid ParlayAPI credits. Limits are shared with command-line scans. Discord is disabled."
         ),
-        cooldownSeconds=COOLDOWN, dailyLimit=DAILY_LIMIT,
-        attemptsRemaining=0 if recovering else max(0, DAILY_LIMIT - len(recent)),
-        nextAllowedAt=iso(next_at) if next_at > now else None, job=job,
+        cooldownSeconds=budget["cooldownSeconds"], dailyLimit=budget["dailyLimit"],
+        attemptsRemaining=0 if recovering else budget["scansRemaining"],
+        nextAllowedAt=budget["nextAllowedAt"], job=job,
         credits=credit_status(conn, datetime.fromtimestamp(now, timezone.utc)),
+        budget=budget,
     )
 
 
@@ -118,14 +118,22 @@ def reserve(conn, request_id, launch, now=None, configured=None):
         elif conn.execute("SELECT 1 FROM dashboard_scan_jobs WHERE state IN ('queued','running')").fetchone() or scanner_locked():
             result = (409, {"error": "A scanner is already running. No additional scan was started."})
         else:
-            current = status(conn, now)
-            if current["nextAllowedAt"]:
-                result = (429, {"error": f"Scan limit reached. Next attempt: {current['nextAllowedAt']}."})
-            elif current["credits"]["blocked"]:
-                result = (409, {"error": current["credits"]["message"]})
-            elif not (configured if configured is not None else os.environ.get("PARLAY_API_KEY", "").strip()):
+            admitted = None
+            if not (configured if configured is not None else os.environ.get("PARLAY_API_KEY", "").strip()):
                 result = (503, {"error": "ParlayAPI is not configured. No scan was started."})
             else:
+                conn.execute("SAVEPOINT admission")
+                try:
+                    # The same admission as CLI scans; the worker's scanner
+                    # process claims this reservation instead of making another.
+                    admit_locked(conn, request_id, "dashboard", now, state="queued",
+                                 handoff_until=now + HANDOFF_SECONDS)
+                    admitted = True
+                except BudgetBlocked as exc:
+                    conn.execute("ROLLBACK TO admission")
+                    result = (exc.code, {"error": str(exc) + " No scan was started."})
+                conn.execute("RELEASE admission")
+            if admitted:
                 baseline = conn.execute("SELECT COALESCE(MAX(id),0) FROM scan_runs").fetchone()[0]
                 conn.execute(
                     "INSERT INTO dashboard_scan_jobs(id,started,state,message,baseline) VALUES (?,?,'queued',?,?)",
@@ -140,6 +148,7 @@ def reserve(conn, request_id, launch, now=None, configured=None):
                 except Exception:
                     conn.execute("UPDATE dashboard_scan_jobs SET state='failed',finished=?,message=? WHERE id=?",
                                  (now, "Could not start scan worker. This attempt still counts toward limits.", request_id))
+                    conn.execute("UPDATE spend_scans SET state='failed',finished=? WHERE id=?", (now, request_id))
                 result = (202, status(conn, now))
         conn.commit()
         return result
@@ -174,7 +183,7 @@ def worker(request_id):
     env = {**os.environ, "DISCORD_WEBHOOK_URL": "", "PYTHONUNBUFFERED": "1"}
     try:
         result = subprocess.run(
-            [sys.executable, "src/arb_alert_bot.py", "--once", "--no-alerts"],
+            [sys.executable, "src/arb_alert_bot.py", "--once", "--no-alerts", "--dashboard-job", request_id],
             cwd=PROJECT, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL, timeout=TIMEOUT, check=False,
         )

@@ -144,3 +144,5 @@ starts `/tmp/parlay-manual-e2e.`. Confirm the API's status subprocess creates th
 anything. Restore those environment variables and restart the API after the
 test. Never leave the substitute enabled or mix test observations into the real
 SQLite database.
+
+Cooldown, rolling-day, monthly and per-request limits are shared with command-line and continuous scans; see `SPENDING.md` for settings and the audited reconciliation that is required before paid scans.

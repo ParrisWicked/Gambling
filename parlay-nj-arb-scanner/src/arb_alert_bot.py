@@ -306,6 +306,14 @@ def init_db(db_path: str, *, allow_create: bool = True) -> sqlite3.Connection:
             else:
                 from sheet_snapshots import migrate_table
             migrate_table(conn)
+        if current_version < 6:
+            if __package__:
+                from .spending_schema import migrate_tables
+            else:
+                from spending_schema import migrate_tables
+            # Existing stores start without a reconciliation checkpoint, so
+            # paid scans stay blocked until an operator verifies usage.
+            migrate_tables(conn)
         conn.execute(
             """
             INSERT INTO schema_meta (key, value)
@@ -952,7 +960,10 @@ def run_once(
     books: list[str] = NJ_BOOKS,
     now: datetime | None = None,
     kalshi_client: Any = None,
+    budget: Any = None,
 ) -> list[dict[str, Any]]:
+    """`budget` (src.spending.ScanBudget) checks and records every paid request.
+    The command-line entry point always supplies one."""
     configured_webhook = (
         os.environ.get("DISCORD_WEBHOOK_URL", "").strip()
         if webhook_url is None
@@ -965,12 +976,16 @@ def run_once(
         if ref_now is None:
             raise ValueError("Scan time must be a valid date and time.")
         try:
-            events = client.odds(
-                sport,
+            request = dict(
                 regions="us",
                 markets=["h2h", "spreads"],
                 bookmakers=books,
                 odds_format="american",
+            )
+            events = (
+                budget.parlay_odds(client, sport, **request)
+                if budget is not None
+                else client.odds(sport, **request)
             )
             if events is None:
                 events = []
@@ -993,6 +1008,8 @@ def run_once(
             )
             print(f"[ERROR] {sport}: {message}")
             summaries.append({"sport": sport, "status": "error", "error": message})
+            if getattr(exc, "budget_blocked", False) or budget is not None and budget.failed:
+                break  # Spending is not permitted for the rest of this scan.
             continue
 
         arbs_detected = 0
@@ -1203,6 +1220,10 @@ def main() -> None:
         help="Skip the public Kalshi comparison reads (NBA/NHL game winners only)",
     )
     parser.add_argument(
+        "--dashboard-job",
+        help=argparse.SUPPRESS,  # Internal: claim a reservation made by the dashboard worker.
+    )
+    parser.add_argument(
         "--interval-minutes",
         type=int,
         default=20,
@@ -1211,6 +1232,8 @@ def main() -> None:
     args = parser.parse_args()
     if not args.once and args.interval_minutes < 1:
         parser.error("--interval-minutes must be at least 1.")
+    if args.dashboard_job and not (args.once and args.no_alerts):
+        parser.error("--dashboard-job requires --once --no-alerts.")
 
     api_key = os.environ.get("PARLAY_API_KEY", "").strip()
     if not api_key:
@@ -1228,12 +1251,31 @@ def main() -> None:
             sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
         from src.kalshi import KalshiClient
         kalshi_client = None if args.skip_kalshi else KalshiClient()
+        from src.spending import BudgetBlocked, ScanBudget
         client = _create_client(api_key)
+        webhook = "" if args.no_alerts else None
+
+        def scan_once() -> bool:
+            try:
+                if args.dashboard_job:
+                    budget = ScanBudget.claim_dashboard(conn, args.dashboard_job)
+                else:
+                    budget = ScanBudget.admit(conn, "cli" if args.once else "continuous")
+            except BudgetBlocked as exc:
+                print(f"[BUDGET] Scan not started; no paid request was made. {exc}")
+                return False
+            try:
+                run_once(client, conn, webhook_url=webhook, kalshi_client=kalshi_client, budget=budget)
+            finally:
+                budget.finish()
+            return True
+
         if args.once:
-            run_once(client, conn, webhook_url="" if args.no_alerts else None, kalshi_client=kalshi_client)
+            if not scan_once():
+                raise SystemExit(3)
         else:
             while True:
-                run_once(client, conn, webhook_url="" if args.no_alerts else None, kalshi_client=kalshi_client)
+                scan_once()
                 print(f"Sleeping {args.interval_minutes} minutes until next scan...")
                 time.sleep(args.interval_minutes * 60)
     finally:

@@ -4,7 +4,12 @@ import fcntl
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = 5
+try:
+    from .spending_schema import BUDGET_COLUMNS
+except ImportError:  # Script execution: python src/arb_alert_bot.py
+    from spending_schema import BUDGET_COLUMNS
+
+SCHEMA_VERSION = 6
 RECOVERY_WINDOW = 24 * 60 * 60
 REQUIRED_COLUMNS = {
     "event_snapshots": {"id", "event_id", "sport", "captured_at", "payload"},
@@ -29,6 +34,7 @@ REQUIRED_COLUMNS = {
     "kalshi_scan_runs": {
         "id", "ran_at", "sport", "status", "markets_matched", "comparisons_saved", "message",
     },
+    **BUDGET_COLUMNS,
 }
 
 
@@ -95,11 +101,13 @@ def validate_store(conn, *, allow_previous=False):
     version = conn.execute(
         "SELECT value FROM schema_meta WHERE key='schema_version'"
     ).fetchone()
-    allowed = {SCHEMA_VERSION, 4} if allow_previous else {SCHEMA_VERSION}
+    allowed = {SCHEMA_VERSION, 5, 4} if allow_previous else {SCHEMA_VERSION}
     if version is None or int(version[0]) not in allowed:
         raise RuntimeError("Unsupported store schema; migrate with the matching scanner before backing up.")
     for table, required in REQUIRED_COLUMNS.items():
         if int(version[0]) == 4 and table == "event_snapshots":
+            continue
+        if int(version[0]) < 6 and table in BUDGET_COLUMNS:
             continue
         columns = {row[1] for row in conn.execute(f'PRAGMA table_info("{table}")')}
         if not required <= columns:

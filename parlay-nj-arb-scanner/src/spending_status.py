@@ -42,7 +42,6 @@ def settings():
             "requests": _setting("ARB_GEMINI_MONTHLY_REQUEST_LIMIT", 0),
             "credits": 0, "tokens": _setting("ARB_GEMINI_MONTHLY_TOKEN_LIMIT", 0),
         },
-        "gemini_per_call": _setting("ARB_GEMINI_TOKENS_PER_REQUEST_LIMIT", 16384, 1),
     }
 
 

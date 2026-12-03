@@ -5,11 +5,14 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { BudgetStatus } from './budgetStatus';
 import type { CreditStatus } from './creditStatus';
 import type { ManualScanJob } from './manualScanJob';
 
 export interface ManualScanStatus {
   credits: CreditStatus | null;
+  /** Shared limits for dashboard, command-line and continuous scans. Optional for older controllers. */
+  budget?: BudgetStatus | null;
   authorized: boolean;
   message: string;
   cooldownSeconds: number;

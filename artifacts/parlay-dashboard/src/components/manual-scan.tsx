@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   useGetManualScan, useStartManualScan,
   getGetManualScanQueryKey, getGetScannerDashboardQueryKey,
-  type CreditStatus,
+  type CreditStatus, type BudgetStatus,
 } from "@workspace/api-client-react";
 import {
   AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle,
@@ -28,9 +28,30 @@ function CreditNotice({ credits }: { credits: CreditStatus }) {
         {" "}Actual billing and spending elsewhere may differ; this is not a guaranteed spending cap.
       </p>
       {(credits.state === "missing" || credits.state === "stale") && <p className="mt-1">
-        Ask the operator to verify the balance and update saved quota through a separately authorized scan.
+        Ask the operator to verify the balance on the provider's site and record it with the audited reconcile command (see SPENDING.md).
         This page never requests a balance refresh. Saved data must be less than {credits.maxAgeSeconds / 3600} hours old.
       </p>}
+    </div>
+  );
+}
+
+function BudgetNotice({ budget }: { budget: BudgetStatus }) {
+  const parlay = budget.providers.find((p) => p.provider === "parlay");
+  return (
+    <div className={`mt-3 rounded-md border p-3 text-sm ${budget.blocked ? "border-amber-500/50 text-amber-700 dark:text-amber-400" : "text-muted-foreground"}`}
+      data-testid="budget-notice" role={budget.blocked ? "alert" : "status"}>
+      <p className="font-semibold">{budget.blocked ? `Paid scans blocked: ${budget.message}` : budget.message}</p>
+      <p className="mt-1">
+        Shared by dashboard, command-line and continuous scans · {budget.scansRemaining} of {budget.dailyLimit} scans left in the rolling day
+        {budget.recoveryHoldUntil && ` · Recovery hold until ${new Date(budget.recoveryHoldUntil).toLocaleString()}`}
+      </p>
+      {parlay && <p className="mt-1" data-testid="budget-parlay">
+        ParlayAPI {parlay.month}: {parlay.requestsUsed + parlay.requestsReserved}/{parlay.requestsLimit} requests,
+        {" "}{parlay.creditsUsed + parlay.creditsReserved}/{parlay.creditsLimit} credits (used + reserved)
+        {" · "}Last verified: {parlay.reconciledAt ? new Date(parlay.reconciledAt).toLocaleString() : "never"}.
+        {parlay.blocked && ` ${parlay.message}`}
+      </p>}
+      <p className="mt-1">Local estimates only. They do not cap the provider's invoice or count spending outside this scanner.</p>
     </div>
   );
 }
@@ -106,7 +127,7 @@ export function ManualScan() {
   }
 
   const disabled = !data?.authorized || status.isError || !!active || start.isPending ||
-    !!data?.nextAllowedAt || data?.attemptsRemaining === 0 || !data?.credits || data.credits.blocked;
+    !!data?.nextAllowedAt || data?.attemptsRemaining === 0 || !data?.credits || data.credits.blocked || data.budget?.blocked === true;
   return (
     <section className="mb-6 rounded-lg border bg-card p-4" aria-labelledby="manual-scan-title">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -122,6 +143,7 @@ export function ManualScan() {
           {active ? "Scan in progress…" : start.isPending ? "Submitting…" : "Run one scan"}
         </button>
       </div>
+      {data?.budget && <BudgetNotice budget={data.budget} />}
       {data?.credits && <CreditNotice credits={data.credits} />}
       <div className="mt-3 space-y-1 text-xs text-muted-foreground" aria-live="polite" role="status">
         <p>{status.isError ? "Scan status is temporarily unavailable. No new scan was requested; an existing scan may still finish." : data?.message ?? "Checking scan access…"}</p>
@@ -141,7 +163,7 @@ export function ManualScan() {
               This requests current odds for four sports and two markets from ParlayAPI.
               It may consume paid credits even if no opportunities are found or the scan fails.
               Exact credit cost depends on ParlayAPI billing. The attempt counts toward the
-              15-minute cooldown and three-attempt rolling daily limit. No Discord messages
+              cooldown, rolling daily limit and monthly allowance shared with command-line scans. No Discord messages
               will be sent, no continuous scans will start, and no wagers will be placed.
               It also reads public Kalshi NBA/NHL game-winner data (no Kalshi account or trading key)
               to save observation-only hedge comparisons; no Kalshi orders are placed.

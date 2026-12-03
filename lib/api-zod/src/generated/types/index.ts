@@ -8,6 +8,7 @@
 
 export * from './backupHealth';
 export * from './backupHealthState';
+export * from './budgetStatus';
 export * from './comparisonSheet';
 export * from './comparisonSheetRow';
 export * from './comparisonSheetRowFreshness';
@@ -33,6 +34,9 @@ export * from './manualScanInput';
 export * from './manualScanJob';
 export * from './manualScanJobState';
 export * from './manualScanStatus';
+export * from './providerBudget';
+export * from './providerBudgetProvider';
+export * from './providerBudgetState';
 export * from './scannerDashboard';
 export * from './scannerError';
 export * from './scannerLeg';

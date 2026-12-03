@@ -2,7 +2,7 @@
 
 BUDGET_COLUMNS = {
     "spend_scans": {"id", "source", "started", "finished", "state", "pid", "birth",
-                    "requests_reserved", "credits_reserved", "handoff_hash", "handoff_until"},
+                    "requests_reserved", "credits_reserved", "handoff_until"},
     "spend_requests": {"id", "scan_id", "provider", "created", "finished", "state",
                        "credits", "tokens", "actual_credits", "actual_tokens", "remaining", "balance_before"},
     "spend_reconciliations": {"id", "provider", "recorded", "observed", "month", "requests",
@@ -15,7 +15,7 @@ def migrate_tables(conn):
         id TEXT PRIMARY KEY, source TEXT NOT NULL, started REAL NOT NULL,
         finished REAL, state TEXT NOT NULL, pid INTEGER, birth TEXT,
         requests_reserved INTEGER NOT NULL, credits_reserved INTEGER NOT NULL,
-        handoff_hash TEXT, handoff_until REAL)""")
+        handoff_until REAL)""")
     conn.execute("""CREATE TABLE IF NOT EXISTS spend_requests(
         id TEXT PRIMARY KEY, scan_id TEXT, provider TEXT NOT NULL,
         created REAL NOT NULL, finished REAL, state TEXT NOT NULL,

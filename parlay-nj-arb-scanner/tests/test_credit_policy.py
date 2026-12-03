@@ -5,6 +5,7 @@ import tempfile
 import unittest
 import uuid
 from datetime import datetime, timedelta, timezone
+from tests.spending_fixtures import reconcile_usage
 from unittest.mock import Mock, patch
 
 from src import manual_scan
@@ -29,6 +30,7 @@ class CreditPolicyTests(unittest.TestCase):
         self.network.start()
         manual_scan.init_db(self.path).close()
         self.conn = manual_scan.connection()
+        reconcile_usage(self.conn)
         self.now = datetime.now(timezone.utc)
         self.launch = Mock(return_value=os.getpid())
 
@@ -139,8 +141,13 @@ class CreditPolicyTests(unittest.TestCase):
 
     def test_unrecorded_spend_keeps_failed_attempt_and_pauses_future_scans(self):
         self.save(500)
-        self.assertEqual(self.start()[0], 202)
+        key = str(uuid.uuid4())
+        self.assertEqual(self.start(key)[0], 202)
+        # The worker's scanner claimed the reservation, sent a request and died.
         self.conn.execute("UPDATE dashboard_scan_jobs SET state='failed'")
+        self.conn.execute(
+            "INSERT INTO spend_requests(id,scan_id,provider,created,state,credits,tokens) "
+            "VALUES ('r1',?,'parlay',?,'uncertain',2,0)", (key, self.now.timestamp() + 1))
         self.conn.commit()
         later = self.now + timedelta(seconds=manual_scan.COOLDOWN)
         credits = credit_status(self.conn, later)
@@ -171,21 +178,29 @@ class CreditPolicyTests(unittest.TestCase):
         # and the worker times out without a corresponding saved response.
         partial = self.now + timedelta(seconds=10)
         finished = self.now + timedelta(seconds=manual_scan.TIMEOUT)
-        self.save(100, partial.isoformat())
+        self.conn.execute("UPDATE spend_scans SET state='running',pid=1 WHERE id=?", (key,))
+        self.conn.execute(
+            "INSERT INTO spend_requests(id,scan_id,provider,created,finished,state,credits,tokens,remaining) "
+            "VALUES ('ok',?,'parlay',?,?,'succeeded',2,0,100)", (key, partial.timestamp() - 1, partial.timestamp()))
+        self.conn.execute(
+            "INSERT INTO spend_requests(id,scan_id,provider,created,state,credits,tokens) "
+            "VALUES ('lost',?,'parlay',?,'in_flight',2,0)", (key, partial.timestamp() + 1))
         self.conn.execute(
             "UPDATE dashboard_scan_jobs SET state='failed',finished=? WHERE id=?",
             (finished.timestamp(), key),
         )
         self.conn.commit()
         later = self.now + timedelta(seconds=manual_scan.COOLDOWN + 1)
+        code, _ = manual_scan.reserve(
+            self.conn, str(uuid.uuid4()), self.launch, now=later.timestamp(), configured=True,
+        )
+        # The dead scanner's in-flight request is now uncertain.
+        self.assertEqual(code, 409)
         credits = credit_status(self.conn, later)
         self.assertEqual(credits["state"], "stale")
         self.assertEqual(credits["remaining"], 100)
         self.assertTrue(credits["blocked"])
-        code, _ = manual_scan.reserve(
-            self.conn, str(uuid.uuid4()), self.launch, now=later.timestamp(), configured=True,
-        )
-        self.assertEqual(code, 409)
+        self.assertEqual(self.conn.execute("SELECT state FROM spend_requests WHERE id='lost'").fetchone()[0], "uncertain")
         self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM dashboard_scan_jobs").fetchone()[0], 1)
         self.assertEqual(manual_scan.status(self.conn, later.timestamp())["attemptsRemaining"], 2)
         self.assertEqual(self.launch.call_count, 1)
@@ -194,14 +209,20 @@ class CreditPolicyTests(unittest.TestCase):
             self.conn, key, self.launch, now=later.timestamp(), configured=True,
         )[0], 202)
         self.assertEqual(self.launch.call_count, 1)
-        # Quota recorded at the failure boundary is not demonstrably newer.
+        # A legacy row written during the failed scan cannot re-establish trust.
         self.save(100, finished.isoformat())
         self.assertTrue(credit_status(self.conn, later)["blocked"])
-        # A separately authorized scan with newer quota can re-establish trust.
-        self.save(100, (finished + timedelta(seconds=1)).isoformat())
-        self.assertFalse(credit_status(self.conn, later)["blocked"])
+        # Only an audited operator reconciliation observed after the failure can.
+        from src.spending import record_reconciliation
+        with self.assertRaises(ValueError):
+            record_reconciliation(self.conn, "parlay", observed=partial.timestamp(), requests=5, credits=10,
+                                  remaining=100, evidence="dashboard", clock=lambda: later.timestamp() + 5)
+        record_reconciliation(self.conn, "parlay", observed=later.timestamp() + 2, requests=5, credits=10,
+                              remaining=100, evidence="provider dashboard", clock=lambda: later.timestamp() + 5)
+        after = later + timedelta(seconds=10)
+        self.assertFalse(credit_status(self.conn, after)["blocked"])
         self.assertEqual(manual_scan.reserve(
-            self.conn, str(uuid.uuid4()), self.launch, now=later.timestamp(), configured=True,
+            self.conn, str(uuid.uuid4()), self.launch, now=after.timestamp(), configured=True,
         )[0], 202)
         self.assertEqual(self.launch.call_count, 2)
 

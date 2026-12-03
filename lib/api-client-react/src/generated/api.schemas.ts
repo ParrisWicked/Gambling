@@ -76,6 +76,61 @@ export interface CreditStatus {
   message: string;
 }
 
+export type ProviderBudgetProvider = typeof ProviderBudgetProvider[keyof typeof ProviderBudgetProvider];
+
+
+export const ProviderBudgetProvider = {
+  parlay: 'parlay',
+  gemini: 'gemini',
+} as const;
+
+export type ProviderBudgetState = typeof ProviderBudgetState[keyof typeof ProviderBudgetState];
+
+
+export const ProviderBudgetState = {
+  ready: 'ready',
+  reconcile: 'reconcile',
+  uncertain: 'uncertain',
+  limit: 'limit',
+  disabled: 'disabled',
+} as const;
+
+export interface ProviderBudget {
+  provider: ProviderBudgetProvider;
+  enabled: boolean;
+  month: string;
+  state: ProviderBudgetState;
+  blocked: boolean;
+  message: string;
+  /** @nullable */
+  reconciledAt: string | null;
+  requestsLimit: number;
+  requestsUsed: number;
+  requestsReserved: number;
+  creditsLimit: number;
+  creditsUsed: number;
+  creditsReserved: number;
+  tokensLimit: number;
+  tokensUsed: number;
+  tokensReserved: number;
+}
+
+/**
+ * Locally recorded spending allowances shared by every scan entry point. Not a provider invoice cap; spending outside this scanner is not counted.
+ */
+export interface BudgetStatus {
+  blocked: boolean;
+  message: string;
+  cooldownSeconds: number;
+  dailyLimit: number;
+  scansRemaining: number;
+  /** @nullable */
+  nextAllowedAt: string | null;
+  /** @nullable */
+  recoveryHoldUntil: string | null;
+  providers: ProviderBudget[];
+}
+
 export type ManualScanJobState = typeof ManualScanJobState[keyof typeof ManualScanJobState];
 
 
@@ -97,6 +152,8 @@ export interface ManualScanJob {
 
 export interface ManualScanStatus {
   credits: CreditStatus | null;
+  /** Shared limits for dashboard, command-line and continuous scans. Optional for older controllers. */
+  budget?: BudgetStatus | null;
   authorized: boolean;
   message: string;
   cooldownSeconds: number;

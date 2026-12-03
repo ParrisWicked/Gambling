@@ -7,6 +7,7 @@ import time
 import unittest
 import uuid
 from datetime import datetime, timezone
+from tests.spending_fixtures import reconcile_usage
 from unittest.mock import patch
 
 from src import manual_scan as m
@@ -22,6 +23,7 @@ class ManualScanTests(unittest.TestCase):
         self.env.start()
         m.init_db(os.environ["ARB_DB_PATH"]).close()
         self.conn = m.connection()
+        reconcile_usage(self.conn)
         self.launches = []
         self.now = time.time()
         self.save_quota(self.now - 1)
@@ -127,7 +129,7 @@ class ManualScanTests(unittest.TestCase):
             run.return_value.returncode = 1
             m.worker(key)
         args, kwargs = run.call_args
-        self.assertEqual(args[0][1:], ["src/arb_alert_bot.py", "--once", "--no-alerts"])
+        self.assertEqual(args[0][1:], ["src/arb_alert_bot.py", "--once", "--no-alerts", "--dashboard-job", key])
         self.assertEqual(kwargs["env"]["DISCORD_WEBHOOK_URL"], "")
         self.assertEqual(kwargs["timeout"], 180)
         self.assertEqual(m.status(self.conn)["job"]["state"], "failed")

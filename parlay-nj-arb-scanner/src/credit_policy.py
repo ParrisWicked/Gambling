@@ -35,34 +35,18 @@ def credit_status(conn=None, now=None):
     if conn is None:
         return result
     # Do not silently substitute an older high balance when the latest response
-    # omitted quota. A later paid request may have spent an unknown amount.
-    row = conn.execute(
-        "SELECT ran_at, credits_remaining FROM scan_runs ORDER BY id DESC LIMIT 1"
-    ).fetchone()
-    if row is None:
+    # omitted quota. The newest evidence wins: a legacy scan row, an audited
+    # operator reconciliation, or a guarded request's response. Any later
+    # failed, interrupted or in-flight spending makes that evidence unverified.
+    from .spending_quota import quota_evidence
+    remaining, recorded, unaccounted = quota_evidence(conn)
+    if remaining is None and recorded is None and not unaccounted:
         return result
-    recorded = _as_utc_datetime(row[0])
-    remaining = row[1]
-    if not isinstance(remaining, int) or remaining < 0:
+    if not isinstance(remaining, int) or isinstance(remaining, bool) or remaining < 0:
         return result
     result.update(remaining=remaining, recordedAt=recorded.isoformat() if recorded else None)
     age = (now - recorded).total_seconds() if recorded else None
     result["ageSeconds"] = max(0, int(age)) if age is not None else None
-    # A failed/interrupted job can spend AFTER its last saved sport. Its saved
-    # partial results cannot establish a post-job balance: require quota newer
-    # than its finish, not merely newer than its start. A failed job with no
-    # finish timestamp has no provable end to its spending and fails closed.
-    # Older readable stores may not yet have the dashboard job ledger.
-    has_jobs = conn.execute(
-        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='dashboard_scan_jobs'"
-    ).fetchone()
-    unaccounted = has_jobs and conn.execute(
-        """SELECT 1 FROM dashboard_scan_jobs
-           WHERE started >= ?
-              OR (state='failed' AND (finished IS NULL OR finished >= ?))
-           LIMIT 1""",
-        (recorded.timestamp() if recorded else 0, recorded.timestamp() if recorded else 0),
-    ).fetchone()
     if age is None or age < 0 or age >= max_age or unaccounted:
         result.update(
             state="stale",

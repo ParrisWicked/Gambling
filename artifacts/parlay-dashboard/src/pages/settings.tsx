@@ -39,7 +39,7 @@ export default function SettingsPage() {
         <section className="rise min-w-0 space-y-4" style={{ animationDelay: "80ms" }}>
           <div className="rounded-lg border bg-card p-4">
             <h2 className="font-bold">How to run a scan</h2>
-            <p className="mt-1 text-sm text-muted-foreground">Scans run from the shell, never from this dashboard. Each run calls the odds API and spends credits.</p>
+            <p className="mt-1 text-sm text-muted-foreground">Each run calls the odds API and spends credits. Shell, continuous and dashboard scans share one cooldown, rolling-day limit and monthly allowance; a blocked scan makes no request. Before the first scan each month or after a restore, verify usage on the provider's site and record it with <code className="font-mono text-xs">python -m src.spending reconcile</code> (see SPENDING.md).</p>
             <div className="mt-3"><CopyCommand command={c.scanCommand} /></div>
             <ol className="mt-4 list-decimal space-y-1.5 pl-5 text-sm">
               <li>Confirm the API key and database are configured above.</li>

@@ -5,3 +5,4 @@
 - [Historical comparison integrity](historical-comparison-integrity.md) — never mix newer book quotes into older cash/exchange comparisons; missing alternatives stay unavailable.
 - [Credit reserve trust](credit-reserve-trust.md) — partial results from a failed scan cannot prove its final balance; newer quota must postdate the failure.
 - [App Storage backup authentication](app-storage-backup-auth.md) — verify SDK major upgrades against Replit sidecar auth; SDK 9 project discovery failed where SDK 7 worked.
+- [Shared spending ledger](spending-ledger.md) — all paid requests reserve before I/O; uncertain spend needs audited reconcile; no CLI bypass flags.

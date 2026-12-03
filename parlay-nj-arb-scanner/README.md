@@ -132,3 +132,7 @@ latest API-reported account counters, not a sum of per-scan costs.
 The dashboard uses owner-only sign-in; see [manual scan access](MANUAL_SCANS.md).
 Configure durable local storage before publishing. SQLite remains the source of
 truth—this dashboard does not convert or replace the scanner database.
+
+## Spending limits
+
+Every paid scan (dashboard, `--once`, continuous) shares one persistent cooldown, rolling-day limit and monthly request/credit budget. Before the first paid scan, record your verified provider usage with `python -m src.spending reconcile`. See `SPENDING.md`.
