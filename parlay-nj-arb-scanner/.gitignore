@@ -8,6 +8,7 @@
 *.db-wal
 *.db-shm
 *.lock
+*.lock.guard
 
 # Python
 __pycache__/
