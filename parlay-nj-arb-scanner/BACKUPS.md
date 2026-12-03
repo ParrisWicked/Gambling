@@ -1,5 +1,10 @@
 # SQLite backup and restore
 
+For opt-in, sanitized failure/recovery notifications while the dashboard is
+closed, and the separate independent API watchdog, see
+[BACKUP_NOTIFICATIONS.md](BACKUP_NOTIFICATIONS.md). Both senders are disabled
+until their outbound destinations are explicitly approved.
+
 The scanner's one SQLite store is the source of truth. Do not replace it with
 PostgreSQL or run independent scanner replicas. The API, scanner CLI and workers
 must all use the same `ARB_DB_PATH` on one persistent local filesystem.

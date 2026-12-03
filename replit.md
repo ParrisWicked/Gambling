@@ -30,6 +30,7 @@ An observation-only Python arbitrage scanner with a private owner-only web dashb
 - `parlay-nj-arb-scanner/COMPARISON_SHEET.md`: private `/sheet` grid, saved full-quote snapshots, and owner-only XLSX/CSV exports with conditional settlement math.
 - `parlay-nj-arb-scanner/BACKUPS.md`: verified SQLite backup, offline recovery, and explicit first-install/migration commands. Never initialize an empty replacement for a lost store.
 - The single API supervises hourly verified backups to private Replit App Storage. All dated remote generations are retained; no automatic deletion or public download routes. Backups only run while the API is running; see `BACKUPS.md` for operator download/verification commands.
+- `parlay-nj-arb-scanner/BACKUP_NOTIFICATIONS.md`: opt-in sanitized backup failure/recovery alerts and a standalone external API watchdog. Obtain explicit destination approval before enabling either sender; API children cannot report host downtime.
 - `parlay-nj-arb-scanner/SPENDING.md`: shared spending ledger for every paid entry point; paid scans need an audited `python -m src.spending reconcile` first (and again after restores or uncertain requests).
 - Run a paid scan explicitly with `cd parlay-nj-arb-scanner && python src/arb_alert_bot.py --once --no-alerts`. Never run live scans merely to refresh or render the UI.
 - Relative runtime database and lock paths resolve from the scanner project directory. Do not replace SQLite with PostgreSQL.

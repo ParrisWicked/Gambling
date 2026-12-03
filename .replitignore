@@ -13,3 +13,4 @@
 **/*.lock.guard
 **/backups/
 **/*.backup-health.json
+**/*.notifications.json
