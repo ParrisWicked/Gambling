@@ -142,6 +142,60 @@ paths:
           description: Owner permission required
         "503":
           description: Calculator unavailable
+  /scanner/ledger:
+    get:
+      operationId: getPositionsLedger
+      summary: Read owner-only manual accounts, positions and append-only ledger
+      responses:
+        "200":
+          description: Manual financial records only; no live account sync
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LedgerSnapshot" }
+        "401": { description: Sign-in required }
+        "403": { description: Verified owner required }
+        "503": { description: Ledger unavailable }
+  /export/positions-tax.xlsx:
+    get:
+      operationId: exportPositionsTaxXlsx
+      summary: Download a tax-preparation workbook from manual ledger entries
+      parameters:
+        - in: query
+          name: year
+          required: true
+          schema: { type: integer, minimum: 2000, maximum: 2100 }
+        - in: query
+          name: timezone
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 80 }
+      responses:
+        "200":
+          description: Actual transaction records with gross proceeds, cost basis, fees, reviewed categories and assumptions
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        "400": { description: Invalid year or timezone }
+        "401": { description: Sign-in required }
+        "403": { description: Verified owner required }
+        "503": { description: Export unavailable }
+    post:
+      operationId: updatePositionsLedger
+      summary: Perform a validated manual ledger action without connecting to a financial account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LedgerOperationInput" }
+      responses:
+        "200":
+          description: Operation result or refreshed ledger
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LedgerOperationResult" }
+        "400": { description: Invalid or insufficient ledger operation }
+        "401": { description: Sign-in required }
+        "403": { description: Verified owner required }
+        "503": { description: Ledger unavailable }
   /scanner/manual-scan:
     get:
       operationId: getManualScan
@@ -265,6 +319,96 @@ components:
         lastAttemptAt: { type: ["string", "null"] }
         nextExpectedAt: { type: ["string", "null"] }
         overdue: { type: boolean }
+    LedgerAccount:
+      type: object
+      required: [id, name, platform, openingBalanceCents, cashBalanceCents, availableCashCents, committedCents, totalRecordedFundsCents, cashVerified, exposureLimitCents, timezone, openPositions]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        platform: { type: string, enum: [sportsbook, exchange, cash] }
+        openingBalanceCents: { type: integer }
+        cashBalanceCents: { type: integer }
+        availableCashCents: { type: integer }
+        committedCents: { type: integer }
+        totalRecordedFundsCents: { type: integer }
+        cashVerified: { type: boolean }
+        exposureLimitCents: { type: ["integer", "null"] }
+        timezone: { type: string }
+        openPositions: { type: integer }
+    LedgerPosition:
+      type: object
+      required: [id, account_id, account_name, account_platform, kind, status, event, market, selection, placed_at, stake_cents, fee_cents, tax_category, tax_reviewed, idempotency_key]
+      properties:
+        id: { type: string }
+        account_id: { type: string }
+        account_name: { type: string }
+        account_platform: { type: string }
+        group_id: { type: ["string", "null"] }
+        kind: { type: string, enum: [sportsbook_bet, kalshi_fill] }
+        status: { type: string, enum: [draft, open, settled, void, reversed] }
+        event: { type: string }
+        market: { type: string }
+        selection: { type: string }
+        external_ref: { type: ["string", "null"] }
+        placed_at: { type: string }
+        stake_cents: { type: integer }
+        fee_cents: { type: integer }
+        payout_cents: { type: ["integer", "null"] }
+        outcome: { type: ["string", "null"] }
+        tax_category: { type: string }
+        tax_reviewed: { type: boolean }
+        evidence_ref: { type: ["string", "null"] }
+        idempotency_key: { type: string }
+    LedgerEntry:
+      type: object
+      required: [id, account_id, account_name, account_platform, kind, amount_cents, occurred_at, note, category, category_reviewed, idempotency_key]
+      properties:
+        id: { type: string }
+        account_id: { type: string }
+        account_name: { type: string }
+        account_platform: { type: string }
+        kind: { type: string }
+        amount_cents: { type: integer }
+        position_id: { type: ["string", "null"] }
+        occurred_at: { type: string }
+        note: { type: string }
+        category: { type: string }
+        category_reviewed: { type: boolean }
+        evidence_ref: { type: ["string", "null"] }
+        reversal_of: { type: ["string", "null"] }
+        idempotency_key: { type: string }
+    LedgerSnapshot:
+      type: object
+      required: [accounts, positions, entries, warnings, generatedAt, notice]
+      properties:
+        accounts:
+          type: array
+          items: { $ref: "#/components/schemas/LedgerAccount" }
+        positions:
+          type: array
+          items: { $ref: "#/components/schemas/LedgerPosition" }
+        entries:
+          type: array
+          items: { $ref: "#/components/schemas/LedgerEntry" }
+        warnings:
+          type: array
+          items: { type: string }
+        generatedAt: { type: string }
+        notice: { type: string }
+    LedgerOperationInput:
+      type: object
+      additionalProperties: false
+      required: [operation, data]
+      properties:
+        operation:
+          type: string
+          enum: [account, position, edit-draft, post, settle, cash-entry, reverse, import-preview, import-confirm, export, refresh]
+        data:
+          type: object
+          additionalProperties: true
+    LedgerOperationResult:
+      type: object
+      additionalProperties: true
     ManualScanInput:
       type: object
       additionalProperties: false

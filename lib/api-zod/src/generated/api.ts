@@ -279,6 +279,97 @@ export const CalculateScannerHedgeResponse = zod.object({
 
 
 /**
+ * @summary Read owner-only manual accounts, positions and append-only ledger
+ */
+export const GetPositionsLedgerResponse = zod.object({
+  "accounts": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "platform": zod.enum(['sportsbook', 'exchange', 'cash']),
+  "openingBalanceCents": zod.int(),
+  "cashBalanceCents": zod.int(),
+  "availableCashCents": zod.int(),
+  "committedCents": zod.int(),
+  "totalRecordedFundsCents": zod.int(),
+  "cashVerified": zod.boolean(),
+  "exposureLimitCents": zod.int().nullable(),
+  "timezone": zod.string(),
+  "openPositions": zod.int()
+})),
+  "positions": zod.array(zod.object({
+  "id": zod.string(),
+  "account_id": zod.string(),
+  "account_name": zod.string(),
+  "account_platform": zod.string(),
+  "group_id": zod.string().nullish(),
+  "kind": zod.enum(['sportsbook_bet', 'kalshi_fill']),
+  "status": zod.enum(['draft', 'open', 'settled', 'void', 'reversed']),
+  "event": zod.string(),
+  "market": zod.string(),
+  "selection": zod.string(),
+  "external_ref": zod.string().nullish(),
+  "placed_at": zod.string(),
+  "stake_cents": zod.int(),
+  "fee_cents": zod.int(),
+  "payout_cents": zod.int().nullish(),
+  "outcome": zod.string().nullish(),
+  "tax_category": zod.string(),
+  "tax_reviewed": zod.boolean(),
+  "evidence_ref": zod.string().nullish(),
+  "idempotency_key": zod.string()
+})),
+  "entries": zod.array(zod.object({
+  "id": zod.string(),
+  "account_id": zod.string(),
+  "account_name": zod.string(),
+  "account_platform": zod.string(),
+  "kind": zod.string(),
+  "amount_cents": zod.int(),
+  "position_id": zod.string().nullish(),
+  "occurred_at": zod.string(),
+  "note": zod.string(),
+  "category": zod.string(),
+  "category_reviewed": zod.boolean(),
+  "evidence_ref": zod.string().nullish(),
+  "reversal_of": zod.string().nullish(),
+  "idempotency_key": zod.string()
+})),
+  "warnings": zod.array(zod.string()),
+  "generatedAt": zod.string(),
+  "notice": zod.string()
+})
+
+
+/**
+ * @summary Download a tax-preparation workbook from manual ledger entries
+ */
+export const exportPositionsTaxXlsxQueryYearMin = 2000;
+export const exportPositionsTaxXlsxQueryYearMax = 2100;
+
+export const exportPositionsTaxXlsxQueryTimezoneMax = 80;
+
+
+
+export const ExportPositionsTaxXlsxQueryParams = zod.object({
+  "year": zod.coerce.number().int().min(exportPositionsTaxXlsxQueryYearMin).max(exportPositionsTaxXlsxQueryYearMax),
+  "timezone": zod.coerce.string().min(1).max(exportPositionsTaxXlsxQueryTimezoneMax)
+})
+
+export const ExportPositionsTaxXlsxResponse = zod.unknown()
+
+
+/**
+ * @summary Perform a validated manual ledger action without connecting to a financial account
+ */
+export const UpdatePositionsLedgerBody = zod.object({
+  "operation": zod.enum(['account', 'position', 'edit-draft', 'post', 'settle', 'cash-entry', 'reverse', 'import-preview', 'import-confirm', 'export', 'refresh']),
+  "data": zod.record(zod.string(), zod.unknown())
+})
+
+export const UpdatePositionsLedgerResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
  * @summary Read manual scan access, limits and latest progress without scanning
  */
 export const getManualScanResponseCreditsOneWarningThresholdMin = 0;

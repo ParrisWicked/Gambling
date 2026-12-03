@@ -162,6 +162,13 @@ def restore(database, source, *, offline=False, accept_snapshot_history=False):
                     comparison_id INTEGER PRIMARY KEY REFERENCES hedge_comparisons(id),
                     payload TEXT NOT NULL
                 )""")
+            if version < 9:
+                # Apply the same additive ledger migration as normal offline startup.
+                staged.close()
+                migrated = init_db(str(temporary), allow_create=False)
+                migrated.close()
+                staged = sqlite3.connect(temporary)
+                staged.row_factory = sqlite3.Row
             if version < SCHEMA_VERSION:
                 staged.execute("UPDATE schema_meta SET value=? WHERE key='schema_version'", (str(SCHEMA_VERSION),))
             hold_until = max(time.time() + RECOVERY_WINDOW, recovery_hold(staged))
