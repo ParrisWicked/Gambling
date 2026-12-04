@@ -58,17 +58,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 }
 
 export function AuthCacheBoundary() {
-  const { addListener } = useClerk();
+  const { isLoaded, userId } = useAuth();
   const queryClient = useQueryClient();
   const previous = useRef<string | null | undefined>(undefined);
-  useEffect(() => addListener(({ user }) => {
-    const id = user?.id ?? null;
-    if (previous.current !== undefined && previous.current !== id) {
+  useEffect(() => {
+    if (!isLoaded) return;
+    if (previous.current !== undefined && previous.current !== userId) {
       queryClient.clear();
       sessionStorage.removeItem("manual-scan-request");
     }
-    previous.current = id;
-  }), [addListener, queryClient]);
+    previous.current = userId;
+  }, [isLoaded, userId, queryClient]);
   return null;
 }
 

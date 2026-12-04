@@ -8,29 +8,46 @@ import { existsSync } from "node:fs";
 await mkdir("node_modules/.cache", { recursive: true });
 const dir = await mkdtemp(resolve("node_modules/.cache/settlement-tests-"));
 try {
-  const output = join(dir, "test.mjs");
-  await build({
-    entryPoints: ["tests/settlement-drafts.test.tsx"], bundle: true,
-    platform: "node", format: "esm", packages: "external", outfile: output,
-    jsx: "automatic",
-    plugins: [{
-      name: "offline-hook-fixtures",
-      setup(build) {
-        build.onResolve({ filter: /^@workspace\/api-client-react$/ }, () => ({
-          path: resolve("tests/review-hook-fixture.ts"),
-        }));
-        build.onResolve({ filter: /^@\/lib\/scanner$/ }, () => ({
-          path: resolve("tests/scanner-fixture.ts"),
-        }));
-        build.onResolve({ filter: /^@\// }, args => {
-          const base = resolve("src", args.path.slice(2));
-          return { path: base + (existsSync(base + ".tsx") ? ".tsx" : ".ts") };
-        });
+  async function compileTest(entry, output, authFixtures = false) {
+    await build({
+      entryPoints: [entry], bundle: true,
+      platform: "node", format: "esm", packages: "external", outfile: output,
+      jsx: "automatic",
+      define: {
+        "import.meta.env": JSON.stringify({
+          BASE_URL: "/", VITE_CLERK_PUBLISHABLE_KEY: "pk_test_offline_fixture",
+          VITE_CLERK_PROXY_URL: "",
+        }),
       },
-    }],
-    logLevel: "warning",
-  });
-  const result = spawnSync(process.execPath, ["--test", output], { stdio: "inherit" });
+      plugins: [{
+        name: "offline-hook-fixtures",
+        setup(build) {
+          build.onResolve({ filter: /^@workspace\/api-client-react$/ }, () => ({
+            path: resolve(authFixtures ? "tests/clerk-session-fixture.ts" : "tests/review-hook-fixture.ts"),
+          }));
+          build.onResolve({ filter: /^@clerk\/react(?:\/internal)?$/ }, () => ({
+            path: resolve("tests/clerk-session-fixture.ts"),
+          }));
+          build.onResolve({ filter: /^@clerk\/themes$/ }, () => ({
+            path: resolve("tests/clerk-session-fixture.ts"),
+          }));
+          build.onResolve({ filter: /^@\/lib\/scanner$/ }, () => ({
+            path: resolve("tests/scanner-fixture.ts"),
+          }));
+          build.onResolve({ filter: /^@\// }, args => {
+            const base = resolve("src", args.path.slice(2));
+            return { path: base + (existsSync(base + ".tsx") ? ".tsx" : ".ts") };
+          });
+        },
+      }],
+      logLevel: "warning",
+    });
+  }
+  const settlementOutput = join(dir, "settlement-drafts.test.mjs");
+  const authOutput = join(dir, "auth-session.test.mjs");
+  await compileTest("tests/settlement-drafts.test.tsx", settlementOutput);
+  await compileTest("tests/auth-session.test.tsx", authOutput, true);
+  const result = spawnSync(process.execPath, ["--test", settlementOutput, authOutput], { stdio: "inherit" });
   process.exitCode = result.status ?? 1;
 } finally {
   await rm(dir, { recursive: true, force: true });
