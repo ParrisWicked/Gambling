@@ -1231,7 +1231,7 @@ def _create_client(api_key: str) -> Any:
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="ParlayAPI NJ Arb Scanner 3.1 (observation-only)"
+        description="The Open Parley — observation-only odds scanner"
     )
     parser.add_argument(
         "--once", action="store_true", help="Run one scan pass and exit"

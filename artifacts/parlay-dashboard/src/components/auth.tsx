@@ -26,7 +26,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       routerPush={(to) => setLocation(stripBase(to))}
       routerReplace={(to) => setLocation(stripBase(to), { replace: true })}
       localization={{
-        signIn: { start: { title: "Welcome to Parlay", subtitle: "Sign in to your private observation desk" } },
+        signIn: { start: { title: "Welcome to The Open Parley", subtitle: "Sign in to your private observation desk" } },
         signUp: { start: { title: "Create your sign-in", subtitle: "Paid scans are restricted to the verified owner" } },
       }}
       appearance={{
@@ -80,7 +80,7 @@ export function SignOutButton() {
 
 function AuthFrame({ children }: { children: ReactNode }) {
   return <main className="flex min-h-[100dvh] flex-col items-center justify-center gap-6 bg-background p-6">
-    <Link href="/" className="font-mono text-xs uppercase tracking-widest text-muted-foreground">Parlay / NJ / observation only</Link>
+    <Link href="/" className="font-mono text-xs uppercase tracking-widest text-muted-foreground">The Open Parley / NJ / observation only</Link>
     {children}
   </main>;
 }
@@ -98,7 +98,7 @@ export function Landing() {
   if (isSignedIn) return <Redirect to="/dashboard" />;
   return <AuthFrame>
     <section className="max-w-xl rounded-xl border bg-card p-8 md:p-10">
-      <h1 className="text-4xl font-extrabold tracking-tight">Your private observation desk.</h1>
+      <h1 className="text-4xl font-extrabold tracking-tight">The Open Parley</h1>
       <p className="mt-4 text-muted-foreground">Review saved New Jersey odds observations and scan history. Only the verified owner can run a scan, and every run requires a clear paid-credit confirmation.</p>
       <p className="mt-4 text-sm text-muted-foreground">No wagers. No automatic paid scans. Discord disabled for dashboard scans.</p>
       <Link href="/sign-in" className="mt-6 inline-block rounded-md bg-primary px-5 py-3 font-semibold text-primary-foreground">Sign in</Link>

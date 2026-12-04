@@ -1,4 +1,4 @@
-# Parlay NJ Arb Scanner
+# The Open Parley
 
 An observation-only Python arbitrage scanner with a private owner-only web dashboard for saved odds observations, payout math, scan history and quota. Clerk verifies sign-in; the configured owner's verified primary email is required for data access and manual scans.
 

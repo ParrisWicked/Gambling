@@ -25,7 +25,7 @@ export function ledgerCsv(report: LedgerReport): string {
 
 export async function ledgerWorkbook(report: LedgerReport): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
-  wb.creator = "Parlay NJ Arb Scanner — Tax preparation only";
+  wb.creator = "The Open Parley — Tax preparation only";
   const notes = wb.addWorksheet("Read_First");
   notes.addRows([
     ["Tax preparation only — not a filed return or definitive tax determination"],

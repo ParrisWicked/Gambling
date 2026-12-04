@@ -27,7 +27,7 @@ function parseCsv(text: string): string[][] {
 export async function positionsTaxWorkbook(csv: string, year: number, timezone: string): Promise<Buffer> {
   const [header = [], ...records] = parseCsv(csv);
   const workbook = new ExcelJS.Workbook();
-  workbook.creator = "Parlay NJ Arb Scanner";
+  workbook.creator = "The Open Parley";
   workbook.created = new Date();
   workbook.subject = `Tax-preparation records for ${year} (${timezone})`;
   workbook.description = "Manual records only. Not a tax determination or filed return.";

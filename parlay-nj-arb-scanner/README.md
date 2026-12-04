@@ -1,4 +1,4 @@
-# Parlay NJ Arb Scanner
+# The Open Parley
 
 An observation-only, pre-game arbitrage scanner using ParlayAPI odds and a local SQLite database. It compares eligible New Jersey sportsbook quotes, calculates rounded stakes and post-rounding outcomes, deduplicates Discord alerts, and records scan, error, and quota information.
 

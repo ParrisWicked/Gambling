@@ -50,7 +50,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <div className="flex items-center justify-between gap-3 px-5 py-6">
           <div>
             <div className="font-mono text-[10px] uppercase tracking-[0.25em] text-sidebar-primary">NJ / observe only</div>
-            <div className="mt-1 text-2xl font-extrabold leading-none tracking-tight">Parlay<span className="text-sidebar-primary">.</span></div>
+            <div className="mt-1 max-w-[122px] text-xl font-extrabold leading-tight tracking-tight">The Open <span className="text-sidebar-primary">Parley</span></div>
           </div>
           <SignOutButton />
         </div>
@@ -73,7 +73,7 @@ export function Shell({ children }: { children: ReactNode }) {
             </button>
             <div>
               <div className="font-mono text-[9px] uppercase tracking-[0.2em] text-sidebar-primary">NJ / observe only</div>
-              <div className="text-lg font-extrabold leading-none">Parlay<span className="text-sidebar-primary">.</span></div>
+              <div className="text-base font-extrabold leading-none">The Open Parley</div>
             </div>
           </div>
           <div className="flex items-center gap-2"><RefreshBtn spinning={q.isFetching} onClick={refresh} /><SignOutButton /></div>
@@ -82,7 +82,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <SheetContent id="mobile-dashboard-navigation" side="left" className="w-[min(19rem,88vw)] border-sidebar-border bg-sidebar p-0 text-sidebar-foreground [&>button]:hidden">
             <SheetHeader className="sr-only"><SheetTitle>Dashboard navigation</SheetTitle><SheetDescription>Choose a section of the observation desk.</SheetDescription></SheetHeader>
             <div className="flex items-center justify-between px-5 py-6">
-              <div><div className="font-mono text-[10px] uppercase tracking-[0.25em] text-sidebar-primary">NJ / observe only</div><div className="mt-1 text-2xl font-extrabold">Parlay<span className="text-sidebar-primary">.</span></div></div>
+              <div><div className="font-mono text-[10px] uppercase tracking-[0.25em] text-sidebar-primary">NJ / observe only</div><div className="mt-1 text-xl font-extrabold">The Open Parley</div></div>
               <button type="button" aria-label="Close dashboard navigation" onClick={() => setMobileOpen(false)}
                 className="rounded-md p-2 hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-primary"><X className="h-5 w-5" /></button>
             </div>

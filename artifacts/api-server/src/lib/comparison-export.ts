@@ -72,7 +72,7 @@ function auditSheet(workbook: ExcelJS.Workbook, name: string, records: SheetValu
 
 export async function comparisonWorkbook(data: ComparisonSheet): Promise<Buffer> {
   const workbook = new ExcelJS.Workbook();
-  workbook.creator = "Parlay NJ Arb Scanner (Observation Only)";
+  workbook.creator = "The Open Parley (Observation Only)";
   workbook.created = new Date(data.generatedAt);
   workbook.calcProperties = { fullCalcOnLoad: true };
   const sheet = workbook.addWorksheet("Match_Comparison");
