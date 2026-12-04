@@ -7,6 +7,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .store_backup import staged_file, sync_directory, utc
+from .recovery_copy import offsite_copy_status
 
 FAILURES = ("verification-failed", "storage-copy-failed")
 GRACE_SECONDS = 300
@@ -97,7 +98,8 @@ def backup_health(database, *, now=None):
     result = {"state": "missing", "checkedAt": utc(now),
               "expectedIntervalSeconds": None, "graceSeconds": GRACE_SECONDS,
               "lastVerifiedAt": None, "snapshotCreatedAt": None,
-              "lastAttemptAt": None, "nextExpectedAt": None, "overdue": False}
+              "lastAttemptAt": None, "nextExpectedAt": None, "overdue": False,
+              "offsiteCopy": offsite_copy_status(now=now)}
     try:
         interval = expected_interval()
         result["expectedIntervalSeconds"] = interval

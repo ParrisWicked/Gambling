@@ -1298,7 +1298,15 @@ export const GetBackupHealthResponse = zod.object({
   "snapshotCreatedAt": zod.string().nullable(),
   "lastAttemptAt": zod.string().nullable(),
   "nextExpectedAt": zod.string().nullable(),
-  "overdue": zod.boolean()
+  "overdue": zod.boolean(),
+  "offsiteCopy": zod.object({
+  "state": zod.enum(['missing', 'verified', 'stale', 'unavailable']),
+  "verifiedOn": zod.string().nullable(),
+  "snapshotDate": zod.string().nullable(),
+  "ageDays": zod.int().nullable(),
+  "staleAfterDays": zod.int(),
+  "message": zod.string()
+})
 })
 
 

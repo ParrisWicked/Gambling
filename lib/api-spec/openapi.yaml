@@ -538,7 +538,7 @@ components:
         notes: { type: string }
     BackupHealth:
       type: object
-      required: [state, checkedAt, message, expectedIntervalSeconds, graceSeconds, lastVerifiedAt, snapshotCreatedAt, lastAttemptAt, nextExpectedAt, overdue]
+      required: [state, checkedAt, message, expectedIntervalSeconds, graceSeconds, lastVerifiedAt, snapshotCreatedAt, lastAttemptAt, nextExpectedAt, overdue, offsiteCopy]
       properties:
         state:
           type: string
@@ -552,6 +552,16 @@ components:
         lastAttemptAt: { type: ["string", "null"] }
         nextExpectedAt: { type: ["string", "null"] }
         overdue: { type: boolean }
+        offsiteCopy:
+          type: object
+          required: [state, verifiedOn, snapshotDate, ageDays, staleAfterDays, message]
+          properties:
+            state: { type: string, enum: [missing, verified, stale, unavailable] }
+            verifiedOn: { type: ["string", "null"] }
+            snapshotDate: { type: ["string", "null"] }
+            ageDays: { type: ["integer", "null"] }
+            staleAfterDays: { type: integer }
+            message: { type: string }
     ManualScanInput:
       type: object
       additionalProperties: false

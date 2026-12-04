@@ -8,6 +8,8 @@
 
 export * from './askLevel';
 export * from './backupHealth';
+export * from './backupHealthOffsiteCopy';
+export * from './backupHealthOffsiteCopyState';
 export * from './backupHealthState';
 export * from './budgetStatus';
 export * from './comparisonSheet';

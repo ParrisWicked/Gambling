@@ -101,7 +101,12 @@ If the optional archive is requested later, record only a sanitized outcome:
 verification date, snapshot date, pass or fail, and that it is a one-time copy
 without a lock. Keep private history, hashes, account identifiers, bucket
 paths, and credentials out of Git. Archive verification must not change
-primary-backup health or imply continuous auditing.
+primary-backup health or imply continuous auditing. After a successful
+independent verification, use the date-only command in `BACKUPS.md` to record
+the verification and snapshot dates. The dashboard warns when no record exists
+or the snapshot date is more than 90 days old, even if the old copy was just
+rechecked. This is an age reminder, not a live check that the external copy
+still exists.
 
 ## Primary references
 

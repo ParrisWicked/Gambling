@@ -20,6 +20,9 @@ export function BackupHealthNotice() {
   // Never show a cached green status after a failed refresh.
   const failed = query.isError;
   const healthy = !failed && data?.state === "healthy";
+  const offsiteCopy = data?.offsiteCopy;
+  const offsiteNeedsAttention = offsiteCopy?.state === "missing" ||
+    offsiteCopy?.state === "stale" || offsiteCopy?.state === "unavailable";
   return (
     <section aria-label="Backup health" data-testid="backup-health"
       role={healthy || query.isLoading ? "status" : "alert"}
@@ -39,6 +42,22 @@ export function BackupHealthNotice() {
       {data?.overdue && data.state !== "stale" && <p className="mt-1 font-semibold">The previous successful backup is also overdue.</p>}
       {!healthy && !query.isLoading && <p className="mt-2 text-xs">Check the API backup scheduler and private storage access. Follow BACKUPS.md to create and verify a new off-machine backup; never initialize a replacement store.</p>}
       <p className="mt-2 text-xs">No odds requests or API credits. This reports the last backup verification, not a live storage check.</p>
+      {offsiteCopy && <div
+        aria-label="Off-site recovery copy"
+        data-testid="offsite-copy-health"
+        role={offsiteNeedsAttention ? "alert" : "status"}
+        className={`mt-3 rounded border p-2 ${offsiteNeedsAttention ? "border-amber-500/50 text-amber-700 dark:text-amber-400" : "text-muted-foreground"}`}
+      >
+        <h3 className="font-semibold">Off-site recovery copy · {
+          offsiteCopy.state === "missing" ? "No off-site copy" :
+          offsiteCopy.state === "stale" ? "Overdue" :
+          offsiteCopy.state === "unavailable" ? "Unavailable" : "Verified"
+        }</h3>
+        <p className="mt-1">{offsiteCopy.message}</p>
+        {offsiteCopy.verifiedOn && <p className="mt-1 text-xs">
+          Verified {offsiteCopy.verifiedOn} for snapshot {offsiteCopy.snapshotDate}
+        </p>}
+      </div>}
       {failed && <button type="button" className="mt-2 text-xs font-semibold underline"
         onClick={() => void query.refetch()}>Check backup health again</button>}
     </section>

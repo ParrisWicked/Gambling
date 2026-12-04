@@ -153,9 +153,26 @@ data.” The owner-only `GET /api/scanner/backup-health` remains independent of
 saved scanner data, so a missing/corrupt live store cannot hide the warning.
 It never opens live SQLite, requests odds, contacts storage, creates a backup,
 or restores anything. A failed health request displays “Unavailable,” not a
-cached green status. Only timestamps, status and interval are returned: no
-database paths, object names, manifests, table counts, hashes, provider errors,
-credentials or private observations.
+cached green status. Only timestamps, status, interval and the two sanitized
+off-site dates are returned: no database paths, object names, manifests, table
+counts, hashes, provider errors, credentials or private observations.
+
+The same Backup health area has a separate **Off-site recovery copy** notice.
+It shows “No off-site copy” until an operator records verification, and shows
+“Overdue” when the snapshot date is more than 90 calendar days old. Rechecking
+an older snapshot does not make its protected history current.
+This notice does not change primary backup health. After independently
+verifying a recovery copy, record only the verification and snapshot dates:
+
+```sh
+python -m src.recovery_copy record --verified-on YYYY-MM-DD --snapshot-date YYYY-MM-DD
+python -m src.recovery_copy status
+```
+
+The record is `offsite-copy-verification.json` in the scanner project and
+contains only the two dates and a format version. The command does not inspect
+the copy, contact cloud storage, run scans, or restore data. Record a date only
+after completing the applicable recovery-copy read-back and offline checks.
 
 Check the same summary entirely offline from the scanner directory:
 

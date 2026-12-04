@@ -150,6 +150,28 @@ export const BackupHealthState = {
   unavailable: 'unavailable',
 } as const;
 
+export type BackupHealthOffsiteCopyState = typeof BackupHealthOffsiteCopyState[keyof typeof BackupHealthOffsiteCopyState];
+
+
+export const BackupHealthOffsiteCopyState = {
+  missing: 'missing',
+  verified: 'verified',
+  stale: 'stale',
+  unavailable: 'unavailable',
+} as const;
+
+export type BackupHealthOffsiteCopy = {
+  state: BackupHealthOffsiteCopyState;
+  /** @nullable */
+  verifiedOn: string | null;
+  /** @nullable */
+  snapshotDate: string | null;
+  /** @nullable */
+  ageDays: number | null;
+  staleAfterDays: number;
+  message: string;
+};
+
 export interface BackupHealth {
   state: BackupHealthState;
   checkedAt: string;
@@ -166,6 +188,7 @@ export interface BackupHealth {
   /** @nullable */
   nextExpectedAt: string | null;
   overdue: boolean;
+  offsiteCopy: BackupHealthOffsiteCopy;
 }
 
 export interface ManualScanInput {

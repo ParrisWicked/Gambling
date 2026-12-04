@@ -36,7 +36,9 @@ test("backup health is private, sanitized, no-store and independent of a missing
     const missing = await get();
     assert.equal(missing.status, 200);
     assert.equal(missing.headers.get("cache-control"), "no-store");
-    assert.equal(GetBackupHealthResponse.parse(await missing.json()).state, "missing");
+    const missingHealth = GetBackupHealthResponse.parse(await missing.json());
+    assert.equal(missingHealth.state, "missing");
+    assert.equal(missingHealth.offsiteCopy.state, "missing");
     assert.deepEqual(await readdir(dir), [], "Read must not create a replacement store or metadata");
     const metadata = `${db}.backup-health.json`;
     await writeFile(metadata, "secret-provider-error");
