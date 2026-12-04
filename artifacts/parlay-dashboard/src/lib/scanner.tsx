@@ -10,8 +10,8 @@ import { formatDistanceToNowStrict, format } from "date-fns";
 import { Check, Copy } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-export function useScanner() {
-  return useGetScannerDashboard({ query: { refetchInterval: 30000 } });
+export function useScanner(refetchInterval = 30000) {
+  return useGetScannerDashboard({ query: { refetchInterval } });
 }
 
 /** Refetches stored dashboard data only. Never triggers a paid scan. */

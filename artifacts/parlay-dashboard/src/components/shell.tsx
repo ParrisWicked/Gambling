@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { useState } from "react";
-import { Gauge, ListFilter, History, SlidersHorizontal, RefreshCw, ShieldAlert, AlertTriangle, Scale, Table2, WalletCards, Gift, ScanLine, Menu, X } from "lucide-react";
+import { Gauge, ListFilter, History, SlidersHorizontal, RefreshCw, ShieldAlert, AlertTriangle, Scale, Table2, WalletCards, Gift, Menu, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useScanner, useRefreshSaved, ago, CopyCommand } from "@/lib/scanner";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ManualScan } from "@/components/manual-scan";
 import { SignOutButton } from "@/components/auth";
 import { BackupHealthNotice } from "@/components/backup-health";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -18,7 +19,6 @@ const NAV = [
   { href: "/history", label: "History", icon: History },
   { href: "/promotions", label: "Promotions", icon: Gift },
   { href: "/settings", label: "Settings", icon: SlidersHorizontal },
-  { href: "/scan", label: "Scan", icon: ScanLine },
 ];
 
 export function Shell({ children }: { children: ReactNode }) {
@@ -99,6 +99,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
         <div className="mx-auto max-w-6xl px-4 py-6 md:px-8 md:py-8">
           <BackupHealthNotice />
+          {loc === "/dashboard" && <ManualScan />}
           {loc === "/positions" || loc === "/promotions" || loc === "/scan" ? children : q.isLoading ? <LoadingState /> : q.isError ? <ErrorState onRetry={() => q.refetch()} message={(q.error as { message?: string })?.message} /> : children}
         </div>
       </main>

@@ -67,7 +67,7 @@ export default function Hedges() {
 
       {comps.length === 0 ? (
         <EmptyPanel title="No saved Kalshi comparisons yet"
-          body={<>Comparisons appear after a confirmed scan finds an NBA or NHL pregame game-winner market on both a NJ sportsbook and Kalshi. Visit <Link href="/scan" className="font-semibold text-accent underline underline-offset-2">Scan</Link> to review status and the confirmed scan control. This page only reads saved data and never starts a scan on its own.</>} />
+          body={<>Comparisons appear after a confirmed scan finds an NBA or NHL pregame game-winner market on both a NJ sportsbook and Kalshi. Visit the <Link href="/dashboard" className="font-semibold text-accent underline underline-offset-2">Overview</Link> to review scan status and request a confirmed scan. This page only reads saved data and never starts a scan on its own.</>} />
       ) : (
         <div className="grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
           <section className="min-w-0">

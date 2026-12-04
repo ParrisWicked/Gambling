@@ -6,11 +6,12 @@ import { useScanner, num, ago, stamp } from "@/lib/scanner";
 import { cn } from "@/lib/utils";
 
 export default function Overview() {
-  const { data } = useScanner();
+  const { data } = useScanner(5000);
   if (!data) return null;
   const s = data.summary;
   const fresh = data.opportunities.filter((o) => o.quoteStatus === "fresh");
   const recent = [...data.opportunities].sort((a, b) => +new Date(b.observedAt) - +new Date(a.observedAt)).slice(0, 5);
+  const recentScans = [...data.scans].sort((a, b) => +new Date(b.ranAt) - +new Date(a.ranAt)).slice(0, 4);
   const stats: [string, string, string?][] = [
     ["Scans run", num(s.totalScans)],
     ["Events observed", num(s.eventsObserved)],
@@ -42,6 +43,38 @@ export default function Overview() {
           </div>
         ))}
       </div>
+      <section className="mt-8" aria-labelledby="recent-scan-activity-title" data-testid="section-recent-scan-activity">
+        <div className="mb-3 flex items-end justify-between gap-3">
+          <div>
+            <h2 id="recent-scan-activity-title" className="text-lg font-bold">Recent scan activity</h2>
+            <p className="mt-1 text-xs text-muted-foreground">Most recent sport results. A completed scan can find no opportunities.</p>
+          </div>
+          {recentScans.length > 0 && <Link href="/history" data-testid="link-scan-activity-history" className="shrink-0 text-sm font-semibold text-accent underline underline-offset-2">Full history</Link>}
+        </div>
+        {recentScans.length > 0 ? (
+          <div className="divide-y overflow-hidden rounded-lg border bg-card">
+            {recentScans.map((scan) => {
+              const succeeded = scan.status === "ok";
+              return (
+                <article key={scan.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3" data-testid={`row-recent-scan-${scan.id}`}>
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span className={cn("rounded px-1.5 py-0.5 font-mono text-[10px] uppercase", succeeded ? "bg-[hsl(var(--fresh)/.12)] text-[hsl(var(--fresh))]" : "bg-destructive/10 text-destructive")}>
+                      {succeeded ? "OK" : "Error"}
+                    </span>
+                    <span className="font-semibold">{scan.sport}</span>
+                    <span className="text-xs text-muted-foreground">{num(scan.eventsFound)} events · {num(scan.arbsDetected)} opportunities</span>
+                  </div>
+                  <time className="font-mono text-xs text-muted-foreground" dateTime={scan.ranAt} title={stamp(scan.ranAt)}>{ago(scan.ranAt)}</time>
+                </article>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="rounded-lg border border-dashed bg-card p-4 text-sm text-muted-foreground" data-testid="status-no-recent-scans">
+            No saved sport results yet. Completed scan results will appear here.
+          </div>
+        )}
+      </section>
       <section className="mt-8">
         <div className="mb-3 flex items-end justify-between">
           <h2 className="text-lg font-bold">Latest snapshots</h2>
@@ -53,7 +86,7 @@ export default function Overview() {
           <EmptyPanel
             title={empty ? "Nothing recorded yet, and that is expected" : "No opportunities saved"}
             body={empty
-              ? <>No saved scan history is available. Visit the <Link href="/scan" className="font-semibold text-accent underline underline-offset-2">Scan page</Link> to review access and request one scan with explicit credit-use confirmation. Refreshing saved data never spends credits.</>
+              ? <>No saved scan history is available. The controlled scan action above requires owner access and explicit credit-use confirmation. Refreshing saved data never spends credits.</>
               : <>Scans have run, but none cleared the minimum ROI of {data.settings.minRoiPct}% within the quote age limit. That is the normal outcome for most scans.</>}
             command={data.settings.scanCommand}
           />
