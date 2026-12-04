@@ -7,6 +7,12 @@ import { cn } from "@/lib/utils";
 
 const STATUSES = ["all", "fresh", "stale", "unknown"] as const;
 const SORTS = { recent: "Newest", roi: "Highest ROI", start: "Event start" } as const;
+const SPORT_LABELS: Record<string, string> = {
+  basketball_nba: "Basketball (NBA)",
+  icehockey_nhl: "Hockey (NHL)",
+  americanfootball_nfl: "Football (NFL)",
+  baseball_mlb: "Baseball (MLB)",
+};
 
 export default function Opportunities() {
   const { data } = useScanner();
@@ -15,7 +21,18 @@ export default function Opportunities() {
   const [sport, setSport] = useState("all");
   const [sort, setSort] = useState<keyof typeof SORTS>("recent");
   const opps = data?.opportunities ?? [];
-  const sports = useMemo(() => Array.from(new Set(opps.map((o) => o.sport))).sort(), [opps]);
+  const sports = useMemo(
+    () => Array.from(new Set([...(data?.settings.sports ?? []), ...opps.map((o) => o.sport)])).sort(),
+    [data?.settings.sports, opps],
+  );
+  const sportCounts = useMemo(
+    () => opps.reduce<Record<string, number>>((counts, opportunity) => {
+      counts[opportunity.sport] = (counts[opportunity.sport] ?? 0) + 1;
+      return counts;
+    }, {}),
+    [opps],
+  );
+  const selectedSportHasNoOpportunities = sport !== "all" && (sportCounts[sport] ?? 0) === 0;
   const list = useMemo(() => {
     const t = q.trim().toLowerCase();
     return opps
@@ -41,8 +58,8 @@ export default function Opportunities() {
                 <input data-testid="input-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Team, market, or book" className="h-9 w-full bg-transparent text-sm outline-none" />
               </label>
               <select data-testid="select-sport" value={sport} onChange={(e) => setSport(e.target.value)} className="h-9 rounded-md border bg-card px-2 text-sm">
-                <option value="all">All sports</option>
-                {sports.map((s) => <option key={s} value={s}>{s}</option>)}
+                <option value="all">All sports ({opps.length})</option>
+                {sports.map((s) => <option key={s} value={s}>{SPORT_LABELS[s] ?? s} ({sportCounts[s] ?? 0})</option>)}
               </select>
               <select data-testid="select-sort" value={sort} onChange={(e) => setSort(e.target.value as keyof typeof SORTS)} className="h-9 rounded-md border bg-card px-2 text-sm">
                 {Object.entries(SORTS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
@@ -66,7 +83,9 @@ export default function Opportunities() {
             </div>
           ) : (
             <div className="rounded-lg border border-dashed bg-card p-8 text-center text-sm text-muted-foreground" data-testid="status-no-matches">
-              No snapshots match these filters.{" "}
+              {selectedSportHasNoOpportunities
+                ? `No saved opportunities for ${SPORT_LABELS[sport] ?? sport} yet.`
+                : "No snapshots match these filters."}{" "}
               <button data-testid="button-clear-filters" className="font-semibold text-accent underline-offset-2 hover:underline" onClick={() => { setQ(""); setStatus("all"); setSport("all"); }}>Clear filters</button>
             </div>
           )}
