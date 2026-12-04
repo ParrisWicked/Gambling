@@ -6,8 +6,12 @@ import { integrationEnvironment } from "../backup-storage-integration.mjs";
 const runId = "a".repeat(32);
 const config = {
   ARB_BACKUP_STORAGE_INTEGRATION: "1",
-  PRIVATE_OBJECT_DIR: "/test-bucket/private",
-  PUBLIC_OBJECT_SEARCH_PATHS: "/test-bucket/public",
+  ARB_R2_ACCOUNT_ID: "a".repeat(32),
+  ARB_R2_BUCKET: "test-backups",
+  ARB_R2_PREFIX: "scanner-backups/",
+  ARB_R2_JURISDICTION: "default",
+  ARB_R2_ACCESS_KEY_ID: "SYNTHETIC_ACCESS_KEY",
+  ARB_R2_SECRET_ACCESS_KEY: "SYNTHETIC_SECRET_KEY",
   PATH: process.env.PATH,
 };
 
@@ -27,40 +31,42 @@ test("cloud check refuses absent or inexact opt-in before configuration or cloud
   assert.equal(result.stdout, "");
 });
 
-test("cloud check isolates each run and drops live paths, credentials and transport overrides", () => {
+test("cloud check isolates each run and drops unrelated live configuration", () => {
   const env = integrationEnvironment({
     ...config, ARB_DB_PATH: "/never-open/live.db", ARB_LOCK_PATH: "/live.lock",
     ARB_BACKUP_TRANSPORT: "/fake.mjs", PARLAY_API_KEY: "not-a-real-key",
     NODE_OPTIONS: "--bad-option", PYTHONPATH: "/fake",
     GOOGLE_APPLICATION_CREDENTIALS: "/credential-file",
   }, runId);
-  assert.equal(env.PRIVATE_OBJECT_DIR,
-    `/test-bucket/private/backup-storage-integration/${runId}`);
-  assert.equal(env.PUBLIC_OBJECT_SEARCH_PATHS, config.PUBLIC_OBJECT_SEARCH_PATHS);
+  assert.equal(env.ARB_R2_PREFIX,
+    `scanner-backups/backup-storage-integration/${runId}/`);
+  assert.equal(env.ARB_R2_ACCESS_KEY_ID, config.ARB_R2_ACCESS_KEY_ID);
+  assert.equal(env.ARB_R2_SECRET_ACCESS_KEY, config.ARB_R2_SECRET_ACCESS_KEY);
+  assert.equal(env.ARB_R2_BUCKET, config.ARB_R2_BUCKET);
   for (const key of ["ARB_DB_PATH", "ARB_LOCK_PATH", "ARB_BACKUP_TRANSPORT",
-    "PARLAY_API_KEY", "NODE_OPTIONS", "PYTHONPATH", "GOOGLE_APPLICATION_CREDENTIALS"]) {
+    "PARLAY_API_KEY", "NODE_OPTIONS", "PYTHONPATH", "GOOGLE_APPLICATION_CREDENTIALS",
+    "PRIVATE_OBJECT_DIR", "PUBLIC_OBJECT_SEARCH_PATHS"]) {
     assert.equal(env[key], undefined);
   }
-  assert.notEqual(env.PRIVATE_OBJECT_DIR,
-    integrationEnvironment(config, "b".repeat(32)).PRIVATE_OBJECT_DIR);
+  assert.notEqual(env.ARB_R2_PREFIX,
+    integrationEnvironment(config, "b".repeat(32)).ARB_R2_PREFIX);
 });
 
-test("cloud check fails closed for missing, malformed or public-overlapping prefixes", () => {
-  for (const directory of [undefined, "", "/", "/bucket", "bucket/private",
-    "/bucket//private", "/bucket/../private", "/bucket/./private"]) {
+test("cloud check fails closed for missing or malformed R2 configuration", () => {
+  for (const value of [undefined, "", "true", "0"]) {
     assert.throws(() => integrationEnvironment({
-      ...config, PRIVATE_OBJECT_DIR: directory,
-    }, runId), /valid private/);
+      ...config, ARB_BACKUP_STORAGE_INTEGRATION: value,
+    }, runId), /Opt in/);
   }
-  for (const publicPath of ["/test-bucket/private", "/test-bucket",
-    "/test-bucket/private/child", " /other/public, /test-bucket/private/ "]) {
-    assert.throws(() => integrationEnvironment({
-      ...config, PUBLIC_OBJECT_SEARCH_PATHS: publicPath,
-    }, runId), /overlaps public/);
+  for (const invalid of [
+    { ARB_R2_ACCOUNT_ID: "bad" },
+    { ARB_R2_BUCKET: "-bad-bucket" },
+    { ARB_R2_PREFIX: "../public/" },
+    { ARB_R2_JURISDICTION: "unknown" },
+    { ARB_R2_ACCESS_KEY_ID: "" },
+    { ARB_R2_SECRET_ACCESS_KEY: "" },
+  ]) {
+    assert.throws(() => integrationEnvironment({ ...config, ...invalid }, runId), /valid R2/);
   }
   assert.throws(() => integrationEnvironment(config, "../escape"), /identifier/);
-  assert.equal(integrationEnvironment({
-    ...config, PRIVATE_OBJECT_DIR: "/test-bucket/private///",
-  }, runId).PRIVATE_OBJECT_DIR,
-  `/test-bucket/private/backup-storage-integration/${runId}`);
 });

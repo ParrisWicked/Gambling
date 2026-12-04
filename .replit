@@ -26,5 +26,11 @@ channel = "stable-25_05"
 
 [userenv.shared]
 SCANNER_OWNER_EMAIL = "griffin.mooney@outlook.com"
+ARB_R2_ACCOUNT_ID = "4eda0e26d320c162056986a602abfa62"
+ARB_R2_BUCKET = "parley"
+ARB_R2_JURISDICTION = "default"
 
 [userenv.development]
+ARB_BACKUP_SCHEDULER_ENABLED = "true"
+ARB_BACKUP_DIAGNOSTICS = "false"
+ARB_BACKUP_RECOVERY_EXPORT_ONCE = "false"

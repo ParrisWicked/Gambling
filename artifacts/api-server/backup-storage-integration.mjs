@@ -13,47 +13,53 @@ const here = dirname(fileURLToPath(import.meta.url));
 const SAFE_PASS_LABELS = new Set([
   "PASS synthetic wal store initialized with python networking blocked",
   "PASS isolated private prefix starts empty",
-  "PASS real crc32c upload readback and receipt listing",
+  "PASS real R2 upload readback and receipt listing",
   "PASS create only rejects snapshot and receipt overwrite",
   "PASS sha256 size manifest and offline sqlite integrity",
   "PASS digest and sqlite tampering fail closed",
   "PASS synthetic source unchanged and no scan jobs created",
 ]);
 const SAFE_FAILURE_MESSAGES = new Set([
-  "Opt in with ARB_BACKUP_STORAGE_INTEGRATION=1; this check writes small private synthetic cloud objects.",
+  "Opt in with ARB_BACKUP_STORAGE_INTEGRATION=1; this check writes small private synthetic R2 objects.",
   "Invalid integration run identifier.",
-  "A valid private App Storage directory is required.",
-  "Integration directory overlaps public storage.",
-  "Private storage integration failed. Check sidecar access, installed SDK compatibility and private storage configuration.",
+  "A valid R2 account, bucket, prefix and scoped credential are required.",
+  "Private R2 storage integration failed. Check R2 credentials, bucket configuration and connectivity.",
 ]);
 
 export function integrationEnvironment(env, runId) {
   if (env.ARB_BACKUP_STORAGE_INTEGRATION !== "1") {
-    throw new Error("Opt in with ARB_BACKUP_STORAGE_INTEGRATION=1; this check writes small private synthetic cloud objects.");
+    throw new Error("Opt in with ARB_BACKUP_STORAGE_INTEGRATION=1; this check writes small private synthetic R2 objects.");
   }
   if (!/^[a-f0-9]{32}$/.test(runId)) {
     throw new Error("Invalid integration run identifier.");
   }
-  const directory = env.PRIVATE_OBJECT_DIR?.replace(/\/+$/, "");
-  if (!directory || !/^\/[^/]+\/.+/.test(directory) ||
-      directory.slice(1).split("/").some((part) => !part || part === "." || part === "..")) {
-    throw new Error("A valid private App Storage directory is required.");
+  const accountId = env.ARB_R2_ACCOUNT_ID ?? "";
+  const bucket = env.ARB_R2_BUCKET ?? "";
+  const accessKeyId = env.ARB_R2_ACCESS_KEY_ID ?? "";
+  const secretAccessKey = env.ARB_R2_SECRET_ACCESS_KEY ?? "";
+  const basePrefix = env.ARB_R2_PREFIX ?? "scanner-backups/";
+  const jurisdiction = env.ARB_R2_JURISDICTION ?? "default";
+  if (!/^[a-fA-F0-9]{32}$/.test(accountId) ||
+      !/^[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])$/.test(bucket) ||
+      !accessKeyId || !secretAccessKey ||
+      !["default", "us", "eu", "fedramp"].includes(jurisdiction) ||
+      !basePrefix.endsWith("/") || basePrefix.startsWith("/") ||
+      basePrefix.split("/").some((part, index, parts) =>
+        index === parts.length - 1 ? part !== "" : !/^[a-z0-9][a-z0-9-]*$/.test(part))) {
+    throw new Error("A valid R2 account, bucket, prefix and scoped credential are required.");
   }
-  // Reject even a public parent/child overlap before importing any cloud code.
-  for (const search of (env.PUBLIC_OBJECT_SEARCH_PATHS ?? "").split(",")) {
-    const publicPath = search.trim().replace(/\/+$/, "");
-    if (publicPath && (`${directory}/`.startsWith(`${publicPath}/`) ||
-        `${publicPath}/`.startsWith(`${directory}/`))) {
-      throw new Error("Integration directory overlaps public storage.");
-    }
-  }
-  // Deliberately do not inherit live DB/lock paths, transport overrides, paid
-  // API keys, webhook URLs, NODE_OPTIONS, PYTHONPATH or Google auth overrides.
+  // Deliberately isolate all object writes under a unique synthetic prefix.
+  // Do not inherit live DB/lock paths, transport overrides, paid API keys,
+  // webhook URLs, NODE_OPTIONS, PYTHONPATH or App Storage configuration.
   return {
     PATH: env.PATH,
     ARB_BACKUP_STORAGE_INTEGRATION: "1",
-    PRIVATE_OBJECT_DIR: `${directory}/backup-storage-integration/${runId}`,
-    PUBLIC_OBJECT_SEARCH_PATHS: env.PUBLIC_OBJECT_SEARCH_PATHS ?? "",
+    ARB_R2_ACCOUNT_ID: accountId,
+    ARB_R2_BUCKET: bucket,
+    ARB_R2_ACCESS_KEY_ID: accessKeyId,
+    ARB_R2_SECRET_ACCESS_KEY: secretAccessKey,
+    ARB_R2_JURISDICTION: jurisdiction,
+    ARB_R2_PREFIX: `${basePrefix}backup-storage-integration/${runId}/`,
     ARB_BACKUP_INTERVAL_SECONDS: "3600",
     PYTHONNOUSERSITE: "1",
     PYTHONDONTWRITEBYTECODE: "1",
@@ -76,7 +82,7 @@ export async function main(env = process.env, testDependencies = {}) {
     await build({
       entryPoints: [join(here, "src/backup-storage.ts")],
       bundle: true, platform: "node", format: "esm", outfile,
-      external: ["@google-cloud/*"], logLevel: "silent",
+      external: ["@aws-sdk/*"], logLevel: "silent",
     });
     childEnv.ARB_BACKUP_TRANSPORT = outfile;
     childEnv.ARB_DB_PATH = join(dataDir, "source.sqlite3");
@@ -93,7 +99,7 @@ export async function main(env = process.env, testDependencies = {}) {
       .filter((line) => SAFE_PASS_LABELS.has(line));
     for (const check of checks) writeStdout(`${check}\n`);
     if (result.status !== 0 || result.error) {
-      throw new Error("Private storage integration failed. Check sidecar access, installed SDK compatibility and private storage configuration.");
+      throw new Error("Private R2 storage integration failed. Check R2 credentials, bucket configuration and connectivity.");
     }
     writeStdout("PASS private synthetic storage integration\n");
     return 0;

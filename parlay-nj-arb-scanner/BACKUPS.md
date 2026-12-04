@@ -77,10 +77,39 @@ table counts for the operator's recovery record.
 snapshots to your chosen secure durable storage outside the running deployment.
 Keep multiple dated generations, including one known-good pre-upgrade snapshot.
 Do not check private databases/backups into Git or package them in an app image.
-The automated private App Storage integration below supplies external storage
-and a backup schedule, but does not make the live hosting filesystem durable.
+The automated R2 scheduler below supplies off-machine storage, but does not make
+the live hosting filesystem durable.
 Choose a backup frequency based on acceptable loss of observations since the
 last snapshot. Verify snapshots after copying them back from storage.
+
+## Configure Cloudflare R2
+
+Create the R2 bucket in the operator-controlled Cloudflare account. Keep it
+private, use Standard storage, and do not enable public access, lifecycle
+deletion, or retention rules. Cloudflare's Automatic location is the default;
+choose a fixed jurisdiction only when data-residency requirements call for it.
+
+Create an R2 API token with **Object Read & Write** permission scoped to the
+scheduled-backup bucket only. Cloudflare documents this permission as list,
+read, and write access to objects in selected buckets; it does not need bucket
+administration or object deletion. Keep the Access Key ID and Secret Access Key
+in the workspace Secrets flow. Never put them in Git, logs, or ordinary chat.
+
+Set these non-secret runtime values for the API server:
+
+- `ARB_R2_ACCOUNT_ID`: Cloudflare account ID
+- `ARB_R2_BUCKET`: private bucket for scheduled snapshots
+- `ARB_R2_JURISDICTION`: `default`, `us`, `eu`, or `fedramp`
+
+The runtime constructs the R2 S3 endpoint from the account ID and jurisdiction
+and uses region `auto`. The optional `ARB_R2_PREFIX` defaults to
+`scanner-backups/`; do not point it at a public or user-facing prefix.
+
+Use a separate private R2 bucket for the operator-only encrypted `.7z` recovery
+archive. Do not grant the scheduled-backup token access to that bucket; upload
+and read it back through the Cloudflare dashboard from the Windows computer.
+This keeps the application credential out of the separately managed recovery
+copy.
 
 ## Automated off-machine backups
 
@@ -94,15 +123,15 @@ A POSIX per-store backup lease prevents overlapping jobs. Do not delete its
 `*.backup.lock` file. Snapshot creation uses the existing online SQLite backup
 and complete verifier above, including committed WAL data.
 
-**Storage:** Replit App Storage, under
-`PRIVATE_OBJECT_DIR/scanner-backups/`. The bucket is private; snapshots are never
-served by an HTTP route, assigned public ACLs, or stored in public asset paths.
-The transport rejects overlap with `PUBLIC_OBJECT_SEARCH_PATHS`. App Storage
-uses TLS in transit and server-side encryption at rest. Access uses the
-Replit-managed sidecar identity: no service key files or signed URLs are logged.
-Keep access to the app and its bucket restricted to trusted operators.
-`PRIVATE_OBJECT_DIR` is provisioned by App Storage and must be available in the
-runtime environment; storage failure does not fall back to local-only success.
+**Storage:** Cloudflare R2 in the configured private bucket under
+`scanner-backups/`. The application uses the S3-compatible API over TLS and
+does not expose snapshots through an HTTP route, public bucket, or signed URL.
+Use a bucket-scoped R2 **Object Read & Write** token; it can list, read and write
+objects but must not have bucket-administration or delete permission. Keep its
+Access Key ID and Secret Access Key in Replit Secrets, never in source, logs,
+or ordinary environment values. Set `ARB_R2_ACCOUNT_ID`, `ARB_R2_BUCKET`, and
+`ARB_R2_JURISDICTION` as non-secret configuration. R2 storage failure never
+falls back to local-only success.
 
 Each completed local 0600 snapshot is verified again before upload. Remote
 names contain UTC time and a random ID; create-only uploads cannot overwrite
@@ -169,7 +198,7 @@ after the configured interval and grace. If the whole API is unavailable,
 the dashboard cannot report fresh health. Backups still cannot run while the
 API is stopped/asleep. Recovery copies and metadata are not live replicas.
 
-**Action:** check the running API scheduler and private storage configuration,
+**Action:** check the running API scheduler and R2 configuration,
 then use `python -m src.store_backup_remote once` to make a new verified
 off-machine backup. For verification failures, preserve the damaged source or
 snapshot for investigation and follow the offline verification/recovery
@@ -177,7 +206,7 @@ procedure; do not initialize a new store to silence the alert. Confirm health
 returns to `healthy` after success. No health warning grants scan permission or
 changes API-credit rules.
 
-**Retention:** all dated remote generations and receipts are retained
+**Retention:** all dated R2 generations and receipts are retained
 indefinitely. There is intentionally **no automatic deletion**, rolling
 overwrite, or "latest" object; this protects the last known-good and pre-upgrade
 snapshots even during repeated failures. Storage usage grows over time.
@@ -186,13 +215,19 @@ generations, and a verified surviving recovery copy before deleting anything.
 Temporary local upload/download files are removed after each completed/failed
 attempt; they are not independent live stores.
 
+**History boundary:** existing Replit App Storage generations are left in place
+and are not migrated or deleted. New scheduled backups use R2 only. Use the
+read-only legacy transport described below to list or download the older
+generations while App Storage access remains available.
+
 **Runtime requirements:** one always-running API installation on the shared
 local filesystem with a persistent store, Python, Node, the built API transport,
-and private App Storage access. The hourly interval is not a platform scheduler:
-it cannot run while the API is stopped/asleep or the machine is lost. Restart
-takes a fresh immediate snapshot; failures never cause creation of an empty
-replacement store. Configure an always-running hosting process if an hourly
-recovery point is required. No hosting setting is changed by this integration.
+and valid R2 account, bucket, jurisdiction, and scoped object credentials. The
+hourly interval is not a platform scheduler: it cannot run while the API is
+stopped/asleep or the machine is lost. Restart takes a fresh immediate snapshot;
+failures never cause creation of an empty replacement store. Configure an
+always-running hosting process if an hourly recovery point is required. No
+hosting setting is changed by this integration.
 
 ### Operator commands and download drill
 
@@ -219,6 +254,24 @@ not replicas to run scanners against. The final `verify` command is entirely
 offline and makes no network calls; the download necessarily needs network.
 Use the offline restore procedure below only during an explicitly approved
 recovery with every process stopped. Keep the recovery spending hold intact.
+
+### Read historical Replit App Storage generations
+
+Existing App Storage generations are retained but are not copied to R2. To
+list or download them, use the read-only legacy transport; it cannot upload.
+Run from `parlay-nj-arb-scanner/` after building the API transport:
+
+```sh
+ARB_BACKUP_TRANSPORT=../artifacts/api-server/dist/backup-storage-legacy.mjs \
+  python -m src.store_backup_remote list
+ARB_BACKUP_TRANSPORT=../artifacts/api-server/dist/backup-storage-legacy.mjs \
+  python -m src.store_backup_remote download scanner-YYYYMMDDTHHMMSSffffffZ-ID.sqlite3 \
+  backups/legacy-offline.sqlite3
+```
+
+Use only an exact receipt-bearing name returned by the legacy `list` command.
+The existing private App Storage configuration must remain available for this
+read-only access.
 
 ### Rehearse restoration of an actual remote generation
 
@@ -288,55 +341,56 @@ It is an operator setting, never browser input. The API sets it automatically.
 Local receipts, private databases and snapshots must remain excluded from Git
 and deployment images.
 
-## Storage dependency upgrade check
+## R2 transport integration check
 
-For protection against an administrator deleting the entire App Storage bucket,
-see [Separately protected recovery copy](RECOVERY_COPY.md). Keeping every
-generation is not immutable retention. The assessment and approval checklist
-there do **not** mean a second copy or retention lock has been configured.
+For the separate encrypted recovery archive, see
+[Separately protected recovery copy](RECOVERY_COPY.md). Keeping every R2
+generation is not immutable retention. The recovery-copy procedure does not
+change scheduler health.
 
-Before accepting an upgrade to `@google-cloud/storage` (or changing the backup
-transport/authentication), run this **opt-in** check from the workspace root
-in an environment with private App Storage and the Replit sidecar available:
+Before accepting an upgrade to `@aws-sdk/client-s3` or changing the R2
+transport/authentication, run this **opt-in** check from the workspace root
+with the bucket-scoped R2 object credentials configured:
 
 ```sh
 ARB_BACKUP_STORAGE_INTEGRATION=1 pnpm --filter @workspace/api-server run test:backup-storage:integration
 ```
 
 Without the exact `=1` opt-in the command exits nonzero **before** building or
-contacting cloud storage. A missing/invalid private directory, a public-path
-overlap, unavailable sidecar, or cloud failure also fails rather than skipping
-or substituting fake storage. SDK 9 previously compiled successfully but failed
-sidecar project discovery; SDK 7 worked. Compilation and offline mocks alone
-are not enough evidence to accept a new storage dependency.
+contacting R2. Missing or malformed configuration, insufficient bucket-scoped
+permissions, or a cloud failure also fails rather than skipping or substituting
+fake storage. Compilation and offline mocks alone are not enough evidence to
+accept a new storage dependency.
 
 The command builds **only** the current `src/backup-storage.ts` against the
-installed SDK (external, as in the API build), then exercises
+installed R2 SDK (external, as in the API build), then exercises
 `src.store_backup_remote` with a new temporary synthetic SQLite store. It never
 starts the API/scheduler, reads the configured live database, performs a scan,
 restores data, adds routes, or modifies saved environment settings. Python
 socket access is blocked; only the real Node byte transport contacts storage.
 Live database/lock paths, custom transport overrides, paid API credentials,
-webhook settings and alternate Google authentication are not inherited.
+webhook settings, and App Storage settings are not inherited.
 
 Each invocation creates a random private namespace:
-`PRIVATE_OBJECT_DIR/backup-storage-integration/<random-run-id>/scanner-backups/`.
-It checks empty-prefix listing; real CRC32C-validated snapshot/receipt upload
-and download; receipt listing; SHA-256, byte length, complete table inventory
-and offline SQLite integrity; and a real **412 precondition rejection** when
-attempting to overwrite either object type with different bytes. It re-downloads
-both originals to prove they survived. Local-only tampering checks prove a
-wrong SHA or changed SQLite content cannot be accepted. The fixture includes
-committed WAL data and an additive table with a BLOB, not private observations.
+`<ARB_R2_PREFIX>backup-storage-integration/<random-run-id>/`. It checks
+empty-prefix listing; snapshot/receipt upload and read-back; receipt listing;
+SHA-256, byte length, complete table inventory and offline SQLite integrity;
+and a real **412 precondition rejection** when attempting to overwrite either
+object type with different bytes. It re-downloads both originals to prove they
+survived. Local-only tampering checks prove a wrong SHA or changed SQLite
+content cannot be accepted. The fixture includes committed WAL data and an
+additive table with a BLOB, not private observations.
 
 **Cloud effects:** each successful run retains two small synthetic objects
-(one snapshot and one receipt) in its isolated private test namespace. Failed
-runs may retain fewer objects. There is no deletion, production-prefix listing,
-public ACL, or automatic pruning. Temporary local stores, receipts and the
-transport bundle are removed on normal exit, including handled failures.
-Success prints fixed `PASS` labels only; failures do not expose SDK objects,
-credentials, bucket paths or database contents. A killed process may leave
-local temporary files; those are synthetic and are never recovery copies.
+(one snapshot and one receipt) in its isolated R2 prefix. Failed runs may retain
+fewer objects. The scoped token has no delete permission, so test objects are
+retained; do not run the check unless this small storage growth is acceptable.
+There is no deletion, production-prefix listing, public ACL, or automatic
+pruning. Temporary local stores, receipts and the transport bundle are removed
+on normal exit, including handled failures. Success prints fixed `PASS` labels
+only; failures do not expose SDK objects, credentials, bucket paths or database
+contents. A killed process may leave local temporary files; those are synthetic
+and are never recovery copies.
 
 The ordinary Python discovery suite and `pnpm --filter @workspace/api-server
 test` remain offline. The latter checks the integration launcher's opt-in and

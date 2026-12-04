@@ -8,6 +8,7 @@ import sqlite3
 import sys
 import tempfile
 import unittest
+from subprocess import CompletedProcess
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
@@ -37,8 +38,10 @@ class RemoteBackupTests(unittest.TestCase):
         self.cloud = {}
         self.calls = []
 
-    def storage(self, action, name, path):
+    def storage(self, action, name=None, path=None):
         self.calls.append((action, name))
+        if action == "list":
+            return json.dumps(sorted(key for key in self.cloud if key.endswith(".verified.json")))
         if action == "upload":
             self.assertNotIn(name, self.cloud, "Remote generations cannot be overwritten")
             if name.endswith(".sqlite3"):
@@ -53,6 +56,80 @@ class RemoteBackupTests(unittest.TestCase):
     def run_backup(self, storage=None):
         return remote.run_once(self.database, storage or self.storage)
 
+    def test_transport_surfaces_only_allowlisted_r2_diagnostics(self):
+        result = CompletedProcess(
+            ["node"], 1, stdout=b"",
+            stderr=b"Private R2 storage-access failed (403). Check R2 configuration and scoped bucket access.\n",
+        )
+        with patch.object(remote.subprocess, "run", return_value=result):
+            with self.assertRaises(remote.BackupTransportError) as caught:
+                remote.transport("upload", "scanner-20261204T000000000000Z-" + "a" * 32 + ".sqlite3", self.database)
+        self.assertEqual(caught.exception.operation, "upload")
+        self.assertEqual(caught.exception.phase, "storage-access")
+        self.assertEqual(caught.exception.code, "403")
+        self.assertIsNone(caught.exception.request_id)
+        self.assertNotIn("scoped bucket access", str(caught.exception))
+
+        unsafe = CompletedProcess(["node"], 1, stdout=b"", stderr=b"secret credential-value")
+        with patch.object(remote.subprocess, "run", return_value=unsafe):
+            with self.assertRaises(remote.BackupTransportError) as caught:
+                remote.transport("list")
+        self.assertEqual(caught.exception.phase, "unrecognized-output")
+        self.assertEqual(caught.exception.code, "unclassified-output")
+        self.assertNotIn("credential-value", str(caught.exception))
+
+        with patch.object(remote.subprocess, "run", return_value=CompletedProcess(
+            ["node"], 1, stdout=b"",
+            stderr=(
+                b"Harmless runtime warning.\n"
+                b"Private R2 storage-access failed (403). "
+                b"Check R2 configuration and scoped bucket access.\n"
+                b"Untrusted provider detail.\n"
+            ),
+        )):
+            with self.assertRaises(remote.BackupTransportError) as caught:
+                remote.transport("upload")
+        self.assertEqual(caught.exception.phase, "storage-access")
+        self.assertEqual(caught.exception.code, "403")
+
+        referenced = CompletedProcess(
+            ["node"], 1, stdout=b"",
+            stderr=(
+                b"Private R2 storage-access failed (400-invalid-argument). "
+                b"Check R2 configuration and scoped bucket access.\n"
+                b"Private R2 request reference R2REQREF123456789.\n"
+            ),
+        )
+        with patch.object(remote.subprocess, "run", return_value=referenced):
+            with self.assertRaises(remote.BackupTransportError) as caught:
+                remote.transport("upload")
+        self.assertEqual(caught.exception.request_id, "R2REQREF123456789")
+
+        unsafe_reference = CompletedProcess(
+            ["node"], 1, stdout=b"",
+            stderr=(
+                b"Private R2 storage-access failed (400-invalid-argument). "
+                b"Check R2 configuration and scoped bucket access.\n"
+                b"Private R2 request reference SYNTHETIC_SECRET_KEY.\n"
+            ),
+        )
+        with patch.object(remote.subprocess, "run", return_value=unsafe_reference):
+            with self.assertRaises(remote.BackupTransportError) as caught:
+                remote.transport("upload")
+        self.assertIsNone(caught.exception.request_id)
+
+        with patch.object(remote.subprocess, "run", return_value=CompletedProcess(
+            ["node"], 1, stdout=b"",
+            stderr=(
+                b"Private R2 storage-access failed (400-invalid-argument). "
+                b"Check R2 configuration and scoped bucket access.\n"
+                b"Private R2 error message: InvalidArgument for VALUE_REDACTED.\n"
+            ),
+        )):
+            with self.assertRaises(remote.BackupTransportError) as caught:
+                remote.transport("upload")
+        self.assertEqual(caught.exception.message, "InvalidArgument for VALUE_REDACTED.")
+
     def test_round_trip_offline_and_multiple_generations(self):
         original = remote.fingerprint(self.database)
         first = self.run_backup()
@@ -64,6 +141,9 @@ class RemoteBackupTests(unittest.TestCase):
         self.assertEqual(receipt, first)
         self.assertEqual(inspect_backup(target), first["snapshot"])
         self.assertEqual(target.stat().st_mode & 0o777, 0o600)
+        receipt_path = Path(str(target) + ".verified.json")
+        self.assertEqual(json.loads(receipt_path.read_text()), first)
+        self.assertEqual(receipt_path.stat().st_mode & 0o777, 0o600)
         self.assertEqual(remote.fingerprint(self.database), original)
         self.assertFalse(list((self.root / "backups").glob(".upload-*")))
         self.assertEqual(json.loads((self.root / "backups/last-verified.json").read_text()), second)
@@ -225,7 +305,27 @@ class RemoteBackupTests(unittest.TestCase):
                 with self.assertRaises((RuntimeError, sqlite3.Error)):
                     remote.download_verified(key, target, self.storage)
                 self.assertFalse(target.exists())
+                self.assertFalse(Path(str(target) + ".verified.json").exists())
                 self.cloud[key] = original
+
+    def test_export_latest_uses_receipt_listing_and_saves_verified_pair(self):
+        first = self.run_backup()
+        latest = self.run_backup()
+        export_dir = self.root / "recovery-export"
+        name, receipt = remote.export_latest(export_dir, self.storage)
+        self.assertEqual(name, latest["object"])
+        self.assertEqual(receipt, latest)
+        snapshot_path = export_dir / name
+        receipt_path = Path(str(snapshot_path) + ".verified.json")
+        self.assertEqual(inspect_backup(snapshot_path), latest["snapshot"])
+        self.assertEqual(json.loads(receipt_path.read_text()), latest)
+        self.assertEqual(snapshot_path.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(receipt_path.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(export_dir.stat().st_mode & 0o777, 0o700)
+        self.assertIn(("list", None), self.calls)
+        self.assertIn(("download", name + ".verified.json"), self.calls)
+        self.assertIn(("download", name), self.calls)
+        self.assertNotEqual(name, first["object"])
 
     def test_download_never_overwrites_or_recreates_live_store(self):
         receipt = self.run_backup()

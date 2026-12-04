@@ -18,6 +18,7 @@ async function buildAll() {
     entryPoints: [
       path.resolve(artifactDir, "src/index.ts"),
       path.resolve(artifactDir, "src/backup-storage.ts"),
+      path.resolve(artifactDir, "src/backup-storage-legacy.ts"),
     ],
     platform: "node",
     bundle: true,

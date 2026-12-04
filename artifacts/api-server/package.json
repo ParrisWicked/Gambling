@@ -12,6 +12,7 @@
     "test:backup-storage:integration": "node backup-storage-integration.mjs"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1184.0",
     "@clerk/express": "^2.1.100",
     "@clerk/shared": "^4.50.0",
     "@google-cloud/storage": "^7.22.0",

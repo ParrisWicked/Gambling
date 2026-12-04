@@ -1,94 +1,129 @@
 /**
- * Operator-only byte transport. No HTTP routes, public ACLs, deletion or restore.
+ * Operator-only Cloudflare R2 byte transport.
  * SQLite verification and scheduling live in src/store_backup_remote.py.
  */
-type BackupFile = {
-  name: string;
-  download(options: { destination: string; validation: "crc32c" }): Promise<unknown>;
-};
+import { createReadStream, createWriteStream } from "node:fs";
+import { createHash } from "node:crypto";
+import { stat } from "node:fs/promises";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import {
+  GetObjectCommand,
+  ListObjectsV2Command,
+  PutObjectCommand,
+  S3Client,
+} from "@aws-sdk/client-s3";
 
-type BackupBucket = {
-  getFiles(options: { prefix: string }): Promise<[{ name: string }[], ...unknown[]]>;
-  file(name: string): BackupFile;
-  upload(local: string, options: {
-    destination: string;
-    resumable: false;
-    validation: "crc32c";
-    preconditionOpts: { ifGenerationMatch: 0 };
-    metadata: { contentType: string; cacheControl: "private, no-store" };
-  }): Promise<unknown>;
-};
-
-type BackupStorage = {
-  bucket(name: string): BackupBucket;
-};
-
-type BackupEnvironment = Readonly<Record<string, string | undefined>>;
-type ValidatedRequest = {
-  action: "list" | "upload" | "download";
+type Environment = Readonly<Record<string, string | undefined>>;
+type R2Configuration = {
+  accountId: string;
   bucket: string;
   prefix: string;
+  endpoint: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+};
+type ValidatedRequest = {
+  action: "list" | "upload" | "download";
+  configuration: R2Configuration;
   name?: string;
   local?: string;
 };
+type R2Client = Pick<S3Client, "send">;
 
-let phase: "configuration" | "storage-access" = "configuration";
+const SAFE_CONFIGURATION_CODES = new Set([
+  "invalid-account-id",
+  "invalid-bucket-name",
+  "missing-credentials",
+  "invalid-jurisdiction",
+  "invalid-prefix",
+  "invalid-action",
+  "invalid-object-name",
+  "invalid-list-arguments",
+  "runtime-type-error",
+  "runtime-reference-error",
+  "runtime-error",
+  "client-initialization-error",
+]);
 const SAFE_PROVIDER_CODES = new Set([
   400, 401, 403, 404, 408, 409, 412, 429, 500, 502, 503, 504,
 ]);
+const SAFE_PROVIDER_ERROR_NAMES = new Map([
+  ["BadRequest", "bad-request"],
+  ["InvalidRequest", "invalid-request"],
+  ["InvalidArgument", "invalid-argument"],
+  ["AccessDenied", "access-denied"],
+  ["SignatureDoesNotMatch", "signature-does-not-match"],
+  ["InvalidAccessKeyId", "invalid-access-key-id"],
+  ["NoSuchBucket", "no-such-bucket"],
+  ["NotImplemented", "not-implemented"],
+  ["PreconditionFailed", "precondition-failed"],
+  ["OperationAborted", "operation-aborted"],
+  ["EntityTooLarge", "entity-too-large"],
+  ["RequestTimeout", "request-timeout"],
+  ["SlowDown", "slow-down"],
+  ["InternalError", "internal-error"],
+]);
+const MAX_SINGLE_PUT_BYTES = 5 * 1024 * 1024 * 1024;
 
-export function backupLocation(
-  directory = process.env.PRIVATE_OBJECT_DIR,
-  publicSearchPaths = process.env.PUBLIC_OBJECT_SEARCH_PATHS ?? "",
-) {
-  if (!directory || !/^\/[^/]+\/.+/.test(directory)) {
-    throw new Error("Private App Storage directory is required");
-  }
-  const [, bucket, ...parts] = directory.replace(/\/+$/, "").split("/");
-  const prefix = `${parts.join("/")}/scanner-backups/`;
-  if (!bucket || bucket === "." || bucket === ".." ||
-      parts.some((part) => !part || part === "." || part === "..")) {
-    throw new Error("Invalid private backup directory");
-  }
-  // Fail closed if someone points PRIVATE_OBJECT_DIR into a public search path.
-  for (const search of publicSearchPaths.split(",")) {
-    const publicPath = search.trim().replace(/\/+$/, "");
-    const privatePath = `/${bucket}/${parts.join("/")}`;
-    if (publicPath && (privatePath === publicPath ||
-        privatePath.startsWith(`${publicPath}/`) ||
-        publicPath.startsWith(`${privatePath}/`))) {
-      throw new Error("Backup directory overlaps public storage");
-    }
-  }
-  return { bucket, prefix };
+async function contentMd5(path: string): Promise<string> {
+  const digest = createHash("md5");
+  for await (const chunk of createReadStream(path)) digest.update(chunk);
+  return digest.digest("base64");
 }
 
-function validateRequest(
-  action: string | undefined,
-  name: string | undefined,
-  local: string | undefined,
-  environment: BackupEnvironment,
-): ValidatedRequest {
-  const { bucket, prefix } = backupLocation(
-    environment.PRIVATE_OBJECT_DIR ?? "",
-    environment.PUBLIC_OBJECT_SEARCH_PATHS ?? "",
-  );
+class R2ConfigurationError extends Error {
+  readonly safeCode: string;
 
-  if (action === "list") {
-    if (name || local) throw new Error("List does not accept a name or local file");
-    return { action, bucket, prefix };
+  constructor(safeCode: string, message: string) {
+    super(message);
+    this.safeCode = safeCode;
   }
-  if (action !== "upload" && action !== "download") {
-    throw new Error("Unknown storage action");
-  }
-  if (!isValidObjectName(name) || !local) {
-    throw new Error("Expected a dated snapshot name and local file");
-  }
-
-  return { action, bucket, prefix, name, local };
 }
 
-function isValidObjectName(name: string | undefined): name is string {
+export function r2Configuration(environment: Environment): R2Configuration {
+  const accountId = environment.ARB_R2_ACCOUNT_ID ?? "";
+  const bucket = environment.ARB_R2_BUCKET ?? "";
+  const accessKeyId = environment.ARB_R2_ACCESS_KEY_ID ?? "";
+  const secretAccessKey = environment.ARB_R2_SECRET_ACCESS_KEY ?? "";
+  const prefix = environment.ARB_R2_PREFIX ?? "scanner-backups/";
+  const jurisdiction = environment.ARB_R2_JURISDICTION ?? "default";
+
+  if (!/^[a-fA-F0-9]{32}$/.test(accountId)) {
+    throw new R2ConfigurationError("invalid-account-id", "A valid R2 account identifier is required.");
+  }
+  if (!/^[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])$/.test(bucket)) {
+    throw new R2ConfigurationError("invalid-bucket-name", "A valid R2 bucket name is required.");
+  }
+  if (!accessKeyId || !secretAccessKey) {
+    throw new R2ConfigurationError("missing-credentials", "R2 object credentials are required.");
+  }
+  if (!["default", "us", "eu", "fedramp"].includes(jurisdiction)) {
+    throw new R2ConfigurationError("invalid-jurisdiction", "The R2 jurisdiction is invalid.");
+  }
+  if (!prefix.endsWith("/") || prefix.startsWith("/") ||
+      prefix.split("/").some((part, index, parts) => {
+        if (index === parts.length - 1) return part !== "";
+        return !/^[a-z0-9][a-z0-9-]*$/.test(part);
+      })) {
+    throw new R2ConfigurationError("invalid-prefix", "The R2 object prefix is invalid.");
+  }
+
+  const endpointHost = jurisdiction === "default"
+    ? `${accountId.toLowerCase()}.r2.cloudflarestorage.com`
+    : `${accountId.toLowerCase()}.${jurisdiction}.r2.cloudflarestorage.com`;
+
+  return {
+    accountId: accountId.toLowerCase(),
+    bucket,
+    prefix,
+    endpoint: `https://${endpointHost}`,
+    accessKeyId,
+    secretAccessKey,
+  };
+}
+
+export function isValidObjectName(name: string | undefined): name is string {
   if (!name) return false;
   const match = /^scanner-(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})\d{6}Z-[a-f0-9]{32}\.sqlite3(?:\.verified\.json)?$/
     .exec(name);
@@ -114,86 +149,248 @@ function isValidObjectName(name: string | undefined): name is string {
     timestamp.getUTCDate() === day;
 }
 
-async function performRequest(request: ValidatedRequest, storage: BackupStorage) {
-  phase = "storage-access";
-  const bucket = storage.bucket(request.bucket);
+function validateRequest(
+  action: string | undefined,
+  name: string | undefined,
+  local: string | undefined,
+  environment: Environment,
+): ValidatedRequest {
+  const configuration = r2Configuration(environment);
+  if (action === "list") {
+    if (name || local) throw new Error("List does not accept a name or local file.");
+    return { action, configuration };
+  }
+  if (action !== "upload" && action !== "download") {
+    throw new Error("Unknown storage action.");
+  }
+  if (!isValidObjectName(name) || !local) {
+    throw new Error("Expected a dated snapshot name and local file.");
+  }
+  return { action, configuration, name, local };
+}
+
+function createR2Client(configuration: R2Configuration): S3Client {
+  return new S3Client({
+    endpoint: configuration.endpoint,
+    region: "auto",
+    forcePathStyle: true,
+    credentials: {
+      accessKeyId: configuration.accessKeyId,
+      secretAccessKey: configuration.secretAccessKey,
+    },
+    // Keep SDK checksums opt-in for R2 operations that do not require them.
+    requestChecksumCalculation: "WHEN_REQUIRED",
+    responseChecksumValidation: "WHEN_REQUIRED",
+    maxAttempts: 3,
+  });
+}
+
+async function listReceiptNames(
+  client: R2Client,
+  configuration: R2Configuration,
+): Promise<string[]> {
+  const names: string[] = [];
+  const seenTokens = new Set<string>();
+  let continuationToken: string | undefined;
+
+  do {
+    const page = await client.send(new ListObjectsV2Command({
+      Bucket: configuration.bucket,
+      Prefix: configuration.prefix,
+      MaxKeys: 1000,
+      ContinuationToken: continuationToken,
+    }));
+    const contents = (page as { Contents?: Array<{ Key?: string }> }).Contents ?? [];
+    for (const object of contents) {
+      const key = object.Key;
+      if (key?.startsWith(configuration.prefix)) {
+        const relative = key.slice(configuration.prefix.length);
+        if (relative.endsWith(".verified.json")) names.push(relative);
+      }
+    }
+
+    const isTruncated = (page as { IsTruncated?: boolean }).IsTruncated === true;
+    const nextToken = (page as { NextContinuationToken?: string }).NextContinuationToken;
+    if (!isTruncated) break;
+    if (!nextToken || seenTokens.has(nextToken)) {
+      throw new Error("R2 returned an invalid list continuation.");
+    }
+    seenTokens.add(nextToken);
+    continuationToken = nextToken;
+  } while (true);
+
+  return [...new Set(names)].sort();
+}
+
+async function performRequest(request: ValidatedRequest, client: R2Client) {
+  const { configuration } = request;
   if (request.action === "list") {
-    const [files] = await bucket.getFiles({ prefix: request.prefix });
-    return JSON.stringify(files.filter((file) => file.name.startsWith(request.prefix))
-      .map((file) => file.name.slice(request.prefix.length))
-      .filter((key) => key.endsWith(".verified.json"))
-      .sort()) + "\n";
+    return JSON.stringify(await listReceiptNames(client, configuration)) + "\n";
   }
 
-  const file = bucket.file(request.prefix + request.name);
+  const key = configuration.prefix + request.name!;
   if (request.action === "upload") {
-    await bucket.upload(request.local!, {
-      destination: file.name,
-      resumable: false,
-      validation: "crc32c",
-      preconditionOpts: { ifGenerationMatch: 0 }, // Never replace a generation.
-      metadata: {
-        contentType: request.name!.endsWith(".json")
-          ? "application/json" : "application/vnd.sqlite3",
-        cacheControl: "private, no-store",
-      },
+    const fileInfo = await stat(request.local!);
+    if (!fileInfo.isFile()) throw new Error("Upload source must be a regular file.");
+    if (fileInfo.size > MAX_SINGLE_PUT_BYTES) {
+      throw new Error("Snapshot exceeds the R2 single-upload size limit.");
+    }
+    const contentMD5 = await contentMd5(request.local!);
+    const command = new PutObjectCommand({
+      Bucket: configuration.bucket,
+      Key: key,
+      Body: createReadStream(request.local!),
+      ContentLength: fileInfo.size,
+      ContentType: request.name!.endsWith(".verified.json")
+        ? "application/json" : "application/vnd.sqlite3",
+      CacheControl: "private, no-store",
+      // R2 supports Content-MD5; read-back SHA-256 remains the integrity authority.
+      ContentMD5: contentMD5,
+      IfNoneMatch: "*",
     });
-  } else {
-    await file.download({ destination: request.local!, validation: "crc32c" });
+    await client.send(command);
+    return undefined;
   }
+
+  const response = await client.send(new GetObjectCommand({
+    Bucket: configuration.bucket,
+    Key: key,
+  }));
+  const body = (response as { Body?: unknown }).Body;
+  if (!body || typeof (body as { pipe?: unknown }).pipe !== "function") {
+    throw new Error("R2 download returned no readable body.");
+  }
+  await pipeline(
+    body as Readable,
+    createWriteStream(request.local!, { flags: "w", mode: 0o600 }),
+  );
   return undefined;
 }
 
-/**
- * Validates the complete transport request before invoking any SDK method.
- * The SDK-shaped parameter keeps the input boundary testable without cloud access.
- */
 export async function runBackupStorage(
   action: string | undefined,
   name: string | undefined,
   local: string | undefined,
-  environment: BackupEnvironment,
-  storage: BackupStorage,
+  environment: Environment,
+  client?: R2Client,
 ) {
-  return performRequest(validateRequest(action, name, local, environment), storage);
+  const request = validateRequest(action, name, local, environment);
+  return performRequest(request, client ?? createR2Client(request.configuration));
+}
+
+function safeProviderCode(error: unknown): string {
+  try {
+    const providerError = error as {
+      name?: unknown;
+      message?: unknown;
+      $metadata?: { httpStatusCode?: unknown };
+    } | null;
+    const metadata = providerError?.$metadata;
+    const status = metadata?.httpStatusCode;
+    if (typeof status !== "number" || !SAFE_PROVIDER_CODES.has(status)) {
+      return "configuration-or-authentication";
+    }
+    const label = typeof providerError?.name === "string"
+      ? SAFE_PROVIDER_ERROR_NAMES.get(providerError.name)
+      : undefined;
+    const message = typeof providerError?.message === "string"
+      ? providerError.message.toLowerCase()
+      : "";
+    const detail = /checksum|content-md5/.test(message) ? "checksum"
+      : /if-none-match|if-match|conditional/.test(message) ? "conditional"
+        : /content-length|content-type|cache-control/.test(message) ? "content-metadata"
+          : undefined;
+    return label ? `${status}-${label}${detail ? `-${detail}` : ""}` : String(status);
+  } catch {
+    return "configuration-or-authentication";
+  }
+}
+
+function safeProviderRequestId(error: unknown): string | undefined {
+  try {
+    const metadata = (error as {
+      $metadata?: { requestId?: unknown; cfId?: unknown };
+    } | null)?.$metadata;
+    const requestId = metadata?.requestId ?? metadata?.cfId;
+    return typeof requestId === "string" && /^[A-Za-z0-9-]{16,64}$/.test(requestId)
+      ? requestId
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function safeProviderMessage(error: unknown): string | undefined {
+  try {
+    const message = (error as { message?: unknown } | null)?.message;
+    if (typeof message !== "string") return undefined;
+    const safe = message
+      .slice(0, 512)
+      .replace(/https?:\/\/[^\s"'<>]+/gi, "URL_REDACTED")
+      .replace(/scanner-[A-Za-z0-9._-]+\.(?:sqlite3|verified\.json)\b/gi, "OBJECT_REDACTED")
+      .replace(/\b[0-9a-f]{32}\b/gi, "ACCOUNT_ID_REDACTED")
+      .replace(/\b[A-Z0-9_]{16,}\b/g, "VALUE_REDACTED")
+      .replace(/\b[A-Za-z0-9_+/=-]{24,}\b/g, "VALUE_REDACTED")
+      .replace(/[^A-Za-z0-9 .,;:()/_-]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 160);
+    return safe || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function safeConfigurationCode(error: unknown): string {
+  const failure = error as { safeCode?: unknown; message?: unknown; name?: unknown } | null;
+  const code = failure?.safeCode;
+  if (typeof code === "string" && SAFE_CONFIGURATION_CODES.has(code)) return code;
+  if (failure?.message === "Unknown storage action.") return "invalid-action";
+  if (failure?.message === "Expected a dated snapshot name and local file.") return "invalid-object-name";
+  if (failure?.message === "List does not accept a name or local file.") return "invalid-list-arguments";
+  if (failure?.name === "TypeError") return "runtime-type-error";
+  if (failure?.name === "ReferenceError") return "runtime-reference-error";
+  if (failure?.name === "Error") return "runtime-error";
+  return "configuration-or-authentication";
 }
 
 async function main() {
-  const [action, name, local] = process.argv.slice(2);
-  const request = validateRequest(action, name, local, process.env);
-  const sidecarEndpoint = "http://127.0.0.1:1106";
-  // Same sidecar authentication as the App Storage service template.
-  const { Storage } = await import("@google-cloud/storage");
-  const storage = new Storage({
-    credentials: {
-      audience: "replit",
-      subject_token_type: "access_token",
-      token_url: `${sidecarEndpoint}/token`,
-      type: "external_account",
-      credential_source: {
-        url: `${sidecarEndpoint}/credential`,
-        format: { type: "json", subject_token_field_name: "access_token" },
-      },
-      universe_domain: "googleapis.com",
-    },
-    projectId: "",
-  });
-  const output = await performRequest(request, storage);
-  if (output !== undefined) process.stdout.write(output);
+  let phase: "configuration" | "client-initialization" | "storage-access" = "configuration";
+  try {
+    const [action, name, local] = process.argv.slice(2);
+    const request = validateRequest(action, name, local, process.env);
+    phase = "client-initialization";
+    const client = createR2Client(request.configuration);
+    phase = "storage-access";
+    const output = await performRequest(request, client);
+    if (output !== undefined) process.stdout.write(output);
+  } catch (error) {
+    const code = phase === "storage-access"
+      ? safeProviderCode(error) : "configuration-or-authentication";
+    const safeCode = phase === "storage-access" ? code
+      : phase === "configuration" ? safeConfigurationCode(error)
+        : error instanceof TypeError ? "runtime-type-error"
+          : error instanceof ReferenceError ? "runtime-reference-error"
+            : error instanceof Error ? "client-initialization-error" : code;
+    const requestId = phase === "storage-access" ? safeProviderRequestId(error) : undefined;
+    const requestReference = requestId ? `\nPrivate R2 request reference ${requestId}.` : "";
+    const providerMessage = phase === "storage-access"
+      && process.env.ARB_BACKUP_DIAGNOSTICS === "true"
+      ? safeProviderMessage(error)
+      : undefined;
+    const providerMessageLine = providerMessage
+      ? `\nPrivate R2 error message: ${providerMessage}`
+      : "";
+    process.stderr.write(
+      `Private R2 ${phase} failed (${safeCode}). Check R2 configuration and scoped bucket access.${requestReference}${providerMessageLine}\n`,
+    );
+    process.exitCode = 1;
+  }
 }
 
-// Do not print SDK errors: they can include credential-bearing request details.
 if (process.argv[1]?.split(/[\\/]/).at(-1) === "backup-storage.mjs") {
-  main().catch((error: unknown) => {
-    let code: unknown;
-    try {
-      code = (error as { code?: unknown } | null)?.code;
-    } catch {
-      // Malformed SDK error objects must not break the sanitizer itself.
-    }
-    const safeCode = typeof code === "number" && SAFE_PROVIDER_CODES.has(code)
-      ? String(code) : "configuration-or-authentication";
-    process.stderr.write(`Private backup ${phase} failed (${safeCode}). Check configuration and storage access.\n`);
+  main().catch(() => {
+    process.stderr.write("Private R2 storage failed. Check R2 configuration and scoped bucket access.\n");
     process.exitCode = 1;
   });
 }

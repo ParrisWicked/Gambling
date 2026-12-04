@@ -22,8 +22,8 @@ def passed(label):
 
 def main():
     require(os.environ.get("ARB_BACKUP_STORAGE_INTEGRATION") == "1")
-    require(re.search(r"/backup-storage-integration/[a-f0-9]{32}$",
-                      os.environ.get("PRIVATE_OBJECT_DIR", "")))
+    require(re.search(r"(^|/)backup-storage-integration/[a-f0-9]{32}/$",
+                      os.environ.get("ARB_R2_PREFIX", "")))
     require(len(sys.argv) == 2)
     root = Path(sys.argv[1]).resolve()
     database = root / "source.sqlite3"
@@ -61,7 +61,7 @@ def main():
                 receipt = remote.run_once(database)
                 name = receipt["object"]
                 require(json.loads(remote.transport("list")) == [name + ".verified.json"])
-                passed("real crc32c upload readback and receipt listing")
+                passed("real R2 upload readback and receipt listing")
 
                 target = root / "offline.sqlite3"
                 require(remote.download_verified(name, target) == receipt)

@@ -1,212 +1,228 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { test } from "node:test";
-import { backupLocation, runBackupStorage } from "../src/backup-storage";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Readable } from "node:stream";
+import {
+  GetObjectCommand,
+  ListObjectsV2Command,
+  PutObjectCommand,
+} from "@aws-sdk/client-s3";
+import {
+  isValidObjectName,
+  r2Configuration,
+  runBackupStorage,
+} from "../src/backup-storage";
 
-const directory = "/test-bucket/private";
-const environment = {
-  PRIVATE_OBJECT_DIR: directory,
-  PUBLIC_OBJECT_SEARCH_PATHS: "/test-bucket/public",
-};
 const snapshotName = `scanner-20261203T123456789012Z-${"a".repeat(32)}.sqlite3`;
+const environment = {
+  ARB_R2_ACCOUNT_ID: "a".repeat(32),
+  ARB_R2_BUCKET: "parlay-backups",
+  ARB_R2_PREFIX: "scanner-backups/",
+  ARB_R2_ACCESS_KEY_ID: "SYNTHETIC_ACCESS_KEY",
+  ARB_R2_SECRET_ACCESS_KEY: "SYNTHETIC_SECRET_KEY",
+};
 
-function fakeStorage(listedNames: string[] = []) {
-  const calls: Array<{ method: string; args: unknown[] }> = [];
-  const storage = {
-    bucket(...args: unknown[]) {
-      calls.push({ method: "bucket", args });
-      return {
-        getFiles(...getFilesArgs: unknown[]) {
-          calls.push({ method: "getFiles", args: getFilesArgs });
-          return Promise.resolve(
-            [listedNames.map((name) => ({ name }))] as [{ name: string }[], ...unknown[]],
-          );
-        },
-        file(...fileArgs: unknown[]) {
-          calls.push({ method: "file", args: fileArgs });
-          const [name] = fileArgs as [string];
-          return {
-            name,
-            download(...downloadArgs: unknown[]) {
-              calls.push({ method: "download", args: downloadArgs });
-              return Promise.resolve();
-            },
-          };
-        },
-        upload(...uploadArgs: unknown[]) {
-          calls.push({ method: "upload", args: uploadArgs });
-          return Promise.resolve();
-        },
-      };
-    },
-  };
-  return { storage, calls };
+class FakeClient {
+  calls: Array<{ command: unknown; input: Record<string, unknown> }> = [];
+  responses: unknown[] = [];
+
+  async send(command: unknown) {
+    const typed = command as { input: Record<string, unknown> };
+    this.calls.push({ command, input: typed.input });
+    return this.responses.shift();
+  }
 }
 
-test("backup location rejects public parents and children of the private directory", () => {
-  for (const publicPaths of [
-    "/test-bucket",
-    "/test-bucket/private",
-    "/test-bucket/private/child",
-    " /other/public, /test-bucket/private/child/ ",
+test("R2 configuration validates credentials, bucket, prefix and endpoint", () => {
+  assert.deepEqual(
+    {
+      ...r2Configuration(environment),
+      accessKeyId: "redacted",
+      secretAccessKey: "redacted",
+    },
+    {
+      accountId: "a".repeat(32),
+      bucket: "parlay-backups",
+      prefix: "scanner-backups/",
+      endpoint: `https://${"a".repeat(32)}.r2.cloudflarestorage.com`,
+      accessKeyId: "redacted",
+      secretAccessKey: "redacted",
+    },
+  );
+  assert.equal(
+    r2Configuration({ ...environment, ARB_R2_JURISDICTION: "us" }).endpoint,
+    `https://${"a".repeat(32)}.us.r2.cloudflarestorage.com`,
+  );
+
+  for (const invalid of [
+    { ...environment, ARB_R2_ACCOUNT_ID: "not-an-account" },
+    { ...environment, ARB_R2_BUCKET: "-bad-name" },
+    { ...environment, ARB_R2_BUCKET: "BadName" },
+    { ...environment, ARB_R2_PREFIX: "../public/" },
+    { ...environment, ARB_R2_PREFIX: "/scanner-backups/" },
+    { ...environment, ARB_R2_JURISDICTION: "unknown" },
+    { ...environment, ARB_R2_ACCESS_KEY_ID: "" },
+    { ...environment, ARB_R2_SECRET_ACCESS_KEY: "" },
   ]) {
-    assert.throws(
-      () => backupLocation(directory, publicPaths),
-      /overlaps public storage/,
-      `expected overlap rejection for ${publicPaths}`,
-    );
-  }
-  assert.deepEqual(backupLocation(directory, "/test-bucket/public"), {
-    bucket: "test-bucket",
-    prefix: "private/scanner-backups/",
-  });
-});
-
-test("malformed directories are rejected before any SDK method is called", async () => {
-  const invalidDirectories = [
-    undefined, "", "/", "/bucket", "bucket/private", "/bucket//private",
-    "/bucket/../private", "/bucket/./private", "/../private",
-  ];
-
-  for (const privateDirectory of invalidDirectories) {
-    const { storage, calls } = fakeStorage();
-    await assert.rejects(
-      runBackupStorage("list", undefined, undefined, {
-        ...environment,
-        PRIVATE_OBJECT_DIR: privateDirectory,
-      }, storage),
-    );
-    assert.deepEqual(calls, [], `SDK was called for ${String(privateDirectory)}`);
+    assert.throws(() => r2Configuration(invalid));
   }
 });
 
-test("traversal and malformed dated object names never reach the SDK", async () => {
-  const malformedNames = [
+test("dated object names reject traversal and malformed timestamps", () => {
+  assert.equal(isValidObjectName(snapshotName), true);
+  assert.equal(isValidObjectName(`${snapshotName}.verified.json`), true);
+  for (const name of [
     `../${snapshotName}`,
     snapshotName.replace("T123456789012Z", "T12345678901Z"),
-    snapshotName.replace("20261203", "2026-12-03"),
     snapshotName.replace("20261203", "20260230"),
     snapshotName.replace("T123456789012Z", "T246099789012Z"),
     snapshotName.replace("a".repeat(32), "A".repeat(32)),
     `${snapshotName}/../../private.sqlite3`,
     `scanner-20261203T123456789012Z-${"a".repeat(32)}.verified.json`,
-  ];
-
-  for (const name of malformedNames) {
-    const { storage, calls } = fakeStorage();
-    await assert.rejects(
-      runBackupStorage("download", name, "/tmp/snapshot.sqlite3", environment, storage),
-    );
-    assert.deepEqual(calls, [], `SDK was called for ${name}`);
+  ]) {
+    assert.equal(isValidObjectName(name), false);
   }
 });
 
-test("unsupported actions and invalid list arguments never reach the SDK", async () => {
+test("invalid actions and malformed requests never reach R2", async () => {
   for (const request of [
     ["restore", snapshotName, "/tmp/snapshot.sqlite3"],
     ["list", snapshotName, "/tmp/snapshot.sqlite3"],
     ["list", undefined, "/tmp/receipt.json"],
+    ["download", "../snapshot.sqlite3", "/tmp/snapshot.sqlite3"],
   ] as const) {
-    const { storage, calls } = fakeStorage();
+    const client = new FakeClient();
     await assert.rejects(
-      runBackupStorage(request[0], request[1], request[2], environment, storage),
+      runBackupStorage(request[0], request[1], request[2], environment, client),
     );
-    assert.deepEqual(calls, []);
+    assert.deepEqual(client.calls, []);
   }
 });
 
-test("listing returns only sorted verification receipts under the private prefix", async () => {
-  const prefix = "private/scanner-backups/";
-  const { storage, calls } = fakeStorage([
-    `${prefix}scanner-z.sqlite3.verified.json`,
-    `${prefix}scanner-a.sqlite3`,
-    `${prefix}scanner-a.sqlite3.verified.json`,
-    "private/other/scanner-outside.sqlite3.verified.json",
-  ]);
+test("listing follows every page and returns only sorted receipt keys", async () => {
+  const client = new FakeClient();
+  client.responses = [
+    {
+      Contents: [
+        { Key: "scanner-backups/scanner-z.sqlite3.verified.json" },
+        { Key: "scanner-backups/scanner-a.sqlite3" },
+      ],
+      IsTruncated: true,
+      NextContinuationToken: "page-two",
+    },
+    {
+      Contents: [
+        { Key: "scanner-backups/scanner-a.sqlite3.verified.json" },
+        { Key: "other-prefix/scanner-outside.sqlite3.verified.json" },
+      ],
+      IsTruncated: false,
+    },
+  ];
 
-  const result = await runBackupStorage("list", undefined, undefined, environment, storage);
+  const result = await runBackupStorage("list", undefined, undefined, environment, client);
 
   assert.equal(result, JSON.stringify([
     "scanner-a.sqlite3.verified.json",
     "scanner-z.sqlite3.verified.json",
   ]) + "\n");
-  assert.deepEqual(calls, [
-    { method: "bucket", args: ["test-bucket"] },
-    { method: "getFiles", args: [{ prefix }] },
-  ]);
-});
-
-test("snapshot upload keeps the create-only generation precondition", async () => {
-  const { storage, calls } = fakeStorage();
-
-  const result = await runBackupStorage(
-    "upload", snapshotName, "/tmp/snapshot.sqlite3", environment, storage,
-  );
-
-  assert.equal(result, undefined);
-  assert.deepEqual(calls, [
-    { method: "bucket", args: ["test-bucket"] },
-    { method: "file", args: [`private/scanner-backups/${snapshotName}`] },
-    {
-      method: "upload",
-      args: [
-        "/tmp/snapshot.sqlite3",
-        {
-          destination: `private/scanner-backups/${snapshotName}`,
-          resumable: false,
-          validation: "crc32c",
-          preconditionOpts: { ifGenerationMatch: 0 },
-          metadata: {
-            contentType: "application/vnd.sqlite3",
-            cacheControl: "private, no-store",
-          },
-        },
-      ],
-    },
-  ]);
-});
-
-test("receipt and snapshot operations retain their expected object contract", async () => {
-  const receiptName = `${snapshotName}.verified.json`;
-  const uploadFake = fakeStorage();
-  await runBackupStorage(
-    "upload", receiptName, "/tmp/receipt.json", environment, uploadFake.storage,
-  );
-  const receiptUpload = uploadFake.calls.find((call) => call.method === "upload");
-  assert.ok(receiptUpload);
-  assert.deepEqual(receiptUpload.args[1], {
-    destination: `private/scanner-backups/${receiptName}`,
-    resumable: false,
-    validation: "crc32c",
-    preconditionOpts: { ifGenerationMatch: 0 },
-    metadata: {
-      contentType: "application/json",
-      cacheControl: "private, no-store",
-    },
+  assert.equal(client.calls.length, 2);
+  assert.ok(client.calls[0].command instanceof ListObjectsV2Command);
+  assert.deepEqual(client.calls[0].input, {
+    Bucket: "parlay-backups",
+    Prefix: "scanner-backups/",
+    MaxKeys: 1000,
+    ContinuationToken: undefined,
   });
+  assert.equal(client.calls[1].input.ContinuationToken, "page-two");
+});
 
-  const receiptDownloadFake = fakeStorage();
-  await runBackupStorage(
-    "download", receiptName, "/tmp/receipt-copy.json", environment, receiptDownloadFake.storage,
-  );
-  assert.deepEqual(receiptDownloadFake.calls, [
-    { method: "bucket", args: ["test-bucket"] },
-    { method: "file", args: [`private/scanner-backups/${receiptName}`] },
-    {
-      method: "download",
-      args: [{ destination: "/tmp/receipt-copy.json", validation: "crc32c" }],
-    },
-  ]);
+test("uploads use create-only writes and private object metadata", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "r2-backup-upload-"));
+  try {
+    const snapshotPath = join(directory, "snapshot.sqlite3");
+    await writeFile(snapshotPath, "synthetic snapshot");
+    const client = new FakeClient();
+    const result = await runBackupStorage(
+      "upload", snapshotName, snapshotPath, environment, client,
+    );
 
-  const snapshotDownloadFake = fakeStorage();
-  await runBackupStorage(
-    "download", snapshotName, "/tmp/restored.sqlite3", environment, snapshotDownloadFake.storage,
+    assert.equal(result, undefined);
+    assert.equal(client.calls.length, 1);
+    assert.ok(client.calls[0].command instanceof PutObjectCommand);
+    assert.deepEqual(
+      { ...client.calls[0].input, Body: "stream" },
+      {
+        Bucket: "parlay-backups",
+        Key: `scanner-backups/${snapshotName}`,
+        Body: "stream",
+        ContentLength: Buffer.byteLength("synthetic snapshot"),
+        ContentType: "application/vnd.sqlite3",
+        CacheControl: "private, no-store",
+        ContentMD5: createHash("md5").update("synthetic snapshot").digest("base64"),
+        IfNoneMatch: "*",
+      },
+    );
+    assert.ok(client.calls[0].input.Body instanceof Readable);
+    assert.equal(
+      client.calls[0].input.ContentMD5,
+      createHash("md5").update("synthetic snapshot").digest("base64"),
+    );
+
+    const receiptPath = join(directory, "receipt.json");
+    await writeFile(receiptPath, "{}");
+    const receiptClient = new FakeClient();
+    await runBackupStorage(
+      "upload", `${snapshotName}.verified.json`, receiptPath, environment, receiptClient,
+    );
+    assert.equal(receiptClient.calls[0].input.ContentType, "application/json");
+    assert.equal(
+      receiptClient.calls[0].input.ContentMD5,
+      createHash("md5").update("{}").digest("base64"),
+    );
+    assert.equal(receiptClient.calls[0].input.IfNoneMatch, "*");
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("downloads stream the object into the supplied private file", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "r2-backup-download-"));
+  try {
+    const local = join(directory, "download.sqlite3");
+    await writeFile(local, "", { mode: 0o600 });
+    const client = new FakeClient();
+    client.responses = [{ Body: Readable.from(Buffer.from("synthetic object")) }];
+
+    await runBackupStorage("download", snapshotName, local, environment, client);
+
+    assert.ok(client.calls[0].command instanceof GetObjectCommand);
+    assert.deepEqual(client.calls[0].input, {
+      Bucket: "parlay-backups",
+      Key: `scanner-backups/${snapshotName}`,
+    });
+    assert.equal(await readFile(local, "utf8"), "synthetic object");
+    assert.equal((await stat(local)).mode & 0o777, 0o600);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("incomplete and looping R2 listings fail closed", async () => {
+  const noToken = new FakeClient();
+  noToken.responses = [{ IsTruncated: true }];
+  await assert.rejects(
+    runBackupStorage("list", undefined, undefined, environment, noToken),
   );
-  assert.deepEqual(snapshotDownloadFake.calls, [
-    { method: "bucket", args: ["test-bucket"] },
-    { method: "file", args: [`private/scanner-backups/${snapshotName}`] },
-    {
-      method: "download",
-      args: [{ destination: "/tmp/restored.sqlite3", validation: "crc32c" }],
-    },
-  ]);
+
+  const loop = new FakeClient();
+  loop.responses = [
+    { IsTruncated: true, NextContinuationToken: "repeat" },
+    { IsTruncated: true, NextContinuationToken: "repeat" },
+  ];
+  await assert.rejects(
+    runBackupStorage("list", undefined, undefined, environment, loop),
+  );
 });

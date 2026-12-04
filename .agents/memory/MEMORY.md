@@ -8,3 +8,4 @@
 - [Shared spending ledger](spending-ledger.md) — all paid requests reserve before I/O; uncertain spend needs audited reconcile; no CLI bypass flags.
 - [Settlement review boundary](settlement-review-boundary.md) — owner rule approval is a human assumption, not proof of profitable push/void outcomes or executable prices.
 - [Wouter route tests in jsdom](wouter-jsdom-routing.md) — recreated jsdom windows need history events wired to the active window after Wouter initializes.
+- [R2 account and test credentials](r2-test-credentials.md) — use the user's separate Cloudflare account; run live checks through the managed API workflow.
