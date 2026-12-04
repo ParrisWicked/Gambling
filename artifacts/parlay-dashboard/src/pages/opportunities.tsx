@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
 import { Search } from "lucide-react";
+import { Link } from "wouter";
 import { PageHead, EmptyPanel } from "@/components/shell";
 import { OpportunityRow } from "@/components/opportunity-row";
-import { useScanner } from "@/lib/scanner";
+import { ago, num, useScanner } from "@/lib/scanner";
 import { cn } from "@/lib/utils";
 
 const STATUSES = ["all", "fresh", "stale", "unknown"] as const;
@@ -15,7 +16,7 @@ const SPORT_LABELS: Record<string, string> = {
 };
 
 export default function Opportunities() {
-  const { data } = useScanner();
+  const { data } = useScanner(5000);
   const [q, setQ] = useState("");
   const [status, setStatus] = useState<(typeof STATUSES)[number]>("all");
   const [sport, setSport] = useState("all");
@@ -43,10 +44,42 @@ export default function Opportunities() {
   }, [opps, q, status, sport, sort]);
   if (!data) return null;
   const count = (s: string) => (s === "all" ? opps.length : opps.filter((o) => o.quoteStatus === s).length);
+  const latestScanBySport = new Map<string, (typeof data.scans)[number]>();
+  for (const scan of [...data.scans].sort((a, b) => +new Date(b.ranAt) - +new Date(a.ranAt))) {
+    if (!latestScanBySport.has(scan.sport)) latestScanBySport.set(scan.sport, scan);
+  }
 
   return (
     <>
-      <PageHead kicker="Saved snapshots" title="Opportunities" sub="Every two-way price gap the scanner logged. Badges reflect quote status now; anything not fresh is a historical record, not something you can act on." />
+      <PageHead kicker="Saved snapshots" title="Opportunities" sub="Opportunity cards show saved arbitrage gaps. Scan results below show every supported sport, including runs with no opportunities." />
+      <section className="rise mb-5 rounded-lg border bg-card p-3" aria-labelledby="sport-scan-results-title" data-testid="section-sport-scan-results">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 id="sport-scan-results-title" className="text-sm font-bold">Latest scan results by sport</h2>
+          <Link href="/sheet" data-testid="link-all-sport-snapshots" className="text-xs font-semibold text-accent underline underline-offset-2">Browse saved odds</Link>
+        </div>
+        <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+          {sports.map((supportedSport) => {
+            const scan = latestScanBySport.get(supportedSport);
+            const failed = !!scan && (scan.status !== "ok" || !!scan.errorMessage);
+            return (
+              <article key={supportedSport} className="min-w-0 rounded-md border bg-background p-3" data-testid={`sport-scan-result-${supportedSport}`}>
+                <div className="flex items-start justify-between gap-2">
+                  <span className="min-w-0 text-xs font-semibold">{SPORT_LABELS[supportedSport] ?? supportedSport}</span>
+                  <span className={cn("shrink-0 rounded px-1.5 py-0.5 font-mono text-[9px] uppercase", !scan ? "bg-muted text-muted-foreground" : failed ? "bg-destructive/10 text-destructive" : "bg-[hsl(var(--fresh)/.12)] text-[hsl(var(--fresh))]")}>
+                    {!scan ? "No run" : failed ? "Check" : "OK"}
+                  </span>
+                </div>
+                {scan ? (
+                  <>
+                    <p className="mt-2 text-[11px] text-muted-foreground">{num(scan.eventsFound)} events · {num(scan.arbsDetected)} opportunities</p>
+                    <time className="mt-1 block font-mono text-[10px] text-muted-foreground" dateTime={scan.ranAt} title={new Date(scan.ranAt).toLocaleString()}>{ago(scan.ranAt)}</time>
+                  </>
+                ) : <p className="mt-2 text-[11px] text-muted-foreground">Not scanned yet</p>}
+              </article>
+            );
+          })}
+        </div>
+      </section>
       {opps.length === 0 ? (
         <EmptyPanel title="No saved opportunities" body="When a scan finds a gap above your minimum ROI, it lands here with both legs, stakes, and payout math. Nothing has been saved yet." command={data.settings.scanCommand} />
       ) : (
