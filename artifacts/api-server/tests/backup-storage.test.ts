@@ -103,19 +103,34 @@ test("invalid actions and malformed requests never reach R2", async () => {
 });
 
 test("listing follows every page and returns only sorted receipt keys", async () => {
+  const olderReceipt =
+    `scanner-20261201T010203000001Z-${"a".repeat(32)}.sqlite3.verified.json`;
+  const middleReceipt =
+    `scanner-20261202T010203000002Z-${"b".repeat(32)}.sqlite3.verified.json`;
+  const newerReceipt =
+    `scanner-20261203T010203000003Z-${"c".repeat(32)}.sqlite3.verified.json`;
+  const snapshot =
+    `scanner-20261202T010203000002Z-${"b".repeat(32)}.sqlite3`;
+  assert.ok([olderReceipt, middleReceipt, newerReceipt, snapshot].every(isValidObjectName));
   const client = new FakeClient();
   client.responses = [
     {
       Contents: [
-        { Key: "scanner-backups/scanner-z.sqlite3.verified.json" },
-        { Key: "scanner-backups/scanner-a.sqlite3" },
+        { Key: `scanner-backups/${olderReceipt}` },
+        { Key: `scanner-backups/${snapshot}` },
       ],
       IsTruncated: true,
       NextContinuationToken: "page-two",
     },
     {
+      Contents: [{ Key: `scanner-backups/${middleReceipt}` }],
+      IsTruncated: true,
+      NextContinuationToken: "page-three",
+    },
+    {
       Contents: [
-        { Key: "scanner-backups/scanner-a.sqlite3.verified.json" },
+        { Key: `scanner-backups/${newerReceipt}` },
+        { Key: `scanner-backups/${olderReceipt}` },
         { Key: "other-prefix/scanner-outside.sqlite3.verified.json" },
       ],
       IsTruncated: false,
@@ -125,10 +140,11 @@ test("listing follows every page and returns only sorted receipt keys", async ()
   const result = await runBackupStorage("list", undefined, undefined, environment, client);
 
   assert.equal(result, JSON.stringify([
-    "scanner-a.sqlite3.verified.json",
-    "scanner-z.sqlite3.verified.json",
+    olderReceipt,
+    middleReceipt,
+    newerReceipt,
   ]) + "\n");
-  assert.equal(client.calls.length, 2);
+  assert.equal(client.calls.length, 3);
   assert.ok(client.calls[0].command instanceof ListObjectsV2Command);
   assert.deepEqual(client.calls[0].input, {
     Bucket: "parlay-backups",
@@ -137,6 +153,7 @@ test("listing follows every page and returns only sorted receipt keys", async ()
     ContinuationToken: undefined,
   });
   assert.equal(client.calls[1].input.ContinuationToken, "page-two");
+  assert.equal(client.calls[2].input.ContinuationToken, "page-three");
 });
 
 test("uploads use create-only writes and private object metadata", async () => {
