@@ -1033,7 +1033,7 @@ components:
         qualifyingDepositCents: { type: ["integer", "null"], minimum: 0 }
         qualifyingStakeCents: { type: ["integer", "null"], minimum: 0 }
         minimumOddsAmerican: { type: ["integer", "null"], minimum: -100000, maximum: 100000 }
-        stakeReturn: { type: ["string", "null"], enum: [returned, not_returned, null] }
+        stakeReturn: { type: ["string", "null"], enum: [returned, returned_as_cash, not_returned, null] }
         optIn: { type: ["string", "null"], enum: [required, not_required, null] }
         deadline: { type: ["string", "null"], maxLength: 1500 }
         wageringRequirement: { type: ["string", "null"], maxLength: 1500 }

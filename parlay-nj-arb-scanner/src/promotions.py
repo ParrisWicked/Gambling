@@ -28,7 +28,7 @@ FIELD_KEYS = (
     "wageringRequirement", "exclusions", "applicableCapCents", "capNotes",
 )
 PROMOTION_TYPES = {"risk_free_bet", "bonus_bet", "deposit_match", "odds_boost", "other"}
-STAKE_RETURNS = {"returned", "not_returned", "unknown"}
+STAKE_RETURNS = {"returned", "returned_as_cash", "not_returned", "unknown"}
 OPT_IN_VALUES = {"required", "not_required", "unknown"}
 DECISIONS = {"approve", "reject", "archive"}
 
@@ -433,13 +433,31 @@ def review_promotion(conn, owner, promotion_id, expected_version, decision, revi
 def _calculate_bonus_bet(conn, payload, inputs):
     if payload["promotionType"] != "bonus_bet":
         return {"supported": False,
-                "explanation": "This calculator currently supports only bonus bets; no ROI was estimated."}
-    if payload["stakeReturn"] != "not_returned":
+                "explanation": "This promotion type is explanation-only; no ROI was estimated."}
+    if payload["stakeReturn"] not in {"returned_as_cash", "not_returned"}:
         return {"supported": False,
-                "explanation": "The bonus-bet stake treatment is not explicitly non-returned; no ROI was estimated."}
+                "explanation": "The bonus-bet stake treatment must explicitly say returned as cash or not returned; ambiguous payout treatment is not modeled, so no ROI was estimated."}
     if payload["qualifyingDepositCents"] != 0 or payload["qualifyingStakeCents"] != 0:
         return {"supported": False,
                 "explanation": "This offer requires a deposit or qualifying cash stake. That multi-stage outcome is not modeled; no ROI was estimated."}
+    wagering_text = " ".join((payload["wageringRequirement"] or "").strip().casefold().rstrip(".!").split())
+    if wagering_text not in {
+        "no wagering requirement",
+        "no playthrough requirement",
+        "no rollover requirement",
+        "no wagering or playthrough requirement",
+        "no wagering/playthrough requirement",
+        "zero wagering requirement",
+        "zero playthrough requirement",
+        "0x wagering requirement",
+        "0x playthrough requirement",
+        "0x rollover requirement",
+    }:
+        return {"supported": False,
+                "explanation": "A clear no-wagering requirement statement is required; additional playthrough is not modeled, so no ROI was estimated."}
+    if payload["applicableCapCents"] is not None and payload["amountCents"] > payload["applicableCapCents"]:
+        return {"supported": False,
+                "explanation": "The entered bonus amount exceeds its reviewed applicable cap; no ROI was estimated."}
     try:
         odds = decimal_odds(inputs["sportsbookOddsAmerican"])
         minimum = decimal_odds(payload["minimumOddsAmerican"])
@@ -511,7 +529,10 @@ def _calculate_bonus_bet(conn, payload, inputs):
         capital = cost + fee
         if capital * 100 > capital_limit:
             continue
-        book_return = (bonus * (odds - 1) - capital).quantize(Decimal("0.01"), rounding=ROUND_FLOOR)
+        sportsbook_payout = bonus * (
+            odds if payload["stakeReturn"] == "returned_as_cash" else odds - 1
+        )
+        book_return = (sportsbook_payout - capital).quantize(Decimal("0.01"), rounding=ROUND_FLOOR)
         exchange_return = (Decimal(n) - capital).quantize(Decimal("0.01"), rounding=ROUND_FLOOR)
         worst = min(book_return, exchange_return)
         row = (worst, -capital, n, cost, fee, book_return, exchange_return, capital, fill)
@@ -531,6 +552,7 @@ def _calculate_bonus_bet(conn, payload, inputs):
     return {
         "supported": True,
         "promotionType": "bonus_bet",
+        "stakeReturn": payload["stakeReturn"],
         "currency": "USD",
         "bonusAmountCents": payload["amountCents"],
         "sportsbookOddsAmerican": inputs["sportsbookOddsAmerican"],
@@ -554,8 +576,11 @@ def _calculate_bonus_bet(conn, payload, inputs):
             "The sportsbook and binary contract settle on exactly opposite outcomes.",
             "Neither venue pushes, voids, partially settles, or changes the market.",
             "A winning contract pays $1; contract cost and estimated fee are rounded up to cents.",
-            "The bonus stake is not returned and has no cash acquisition cost.",
+            ("The bonus stake is explicitly returned as cash under the reviewed terms."
+             if payload["stakeReturn"] == "returned_as_cash" else
+             "The bonus stake is explicitly not returned under the reviewed terms."),
             "Qualifying cash deposit and stake requirements are both explicitly zero.",
+            "The reviewed terms state there is no wagering, playthrough, or rollover requirement.",
             "The saved comparison has an approved rules review; re-check the complete terms and current executable prices.",
             "The selected owner-entered ledger account passed a modeled capital/limit check; no balance was reserved or posted.",
         ],

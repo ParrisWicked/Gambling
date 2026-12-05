@@ -99,6 +99,22 @@ function missingConditions(payload: Payload) {
   return KEYS.filter((key) => payload[key] == null || payload[key] === "");
 }
 
+function hasNoWageringRequirement(value: string | null) {
+  const normalized = (value ?? "").trim().toLocaleLowerCase().replace(/[.!]+$/, "").replace(/\s+/g, " ");
+  return new Set([
+    "no wagering requirement",
+    "no playthrough requirement",
+    "no rollover requirement",
+    "no wagering or playthrough requirement",
+    "no wagering/playthrough requirement",
+    "zero wagering requirement",
+    "zero playthrough requirement",
+    "0x wagering requirement",
+    "0x playthrough requirement",
+    "0x rollover requirement",
+  ]).has(normalized);
+}
+
 export default function PromotionsPage() {
   const qc = useQueryClient();
   const query = useQuery({
@@ -133,9 +149,10 @@ export default function PromotionsPage() {
   const selectedComparison = eligibleComparisons.find((item) => String(item.id) === comparisonId);
   const selectedLedgerAccount = predictionAccounts.find((item: LedgerAccount) => item.id === ledgerAccountId);
   const needsMarketInputs = selected?.payload.promotionType === "bonus_bet" &&
-    selected.payload.stakeReturn === "not_returned" &&
+    (selected.payload.stakeReturn === "returned_as_cash" || selected.payload.stakeReturn === "not_returned") &&
     selected.payload.qualifyingDepositCents === 0 &&
-    selected.payload.qualifyingStakeCents === 0;
+    selected.payload.qualifyingStakeCents === 0 &&
+    hasNoWageringRequirement(selected.payload.wageringRequirement);
   const geminiBudget = query.data?.budget.providers.find((item) => item.provider === "gemini");
   const editing = Boolean(selected && (
     JSON.stringify(payload) !== JSON.stringify(selected.payload) ||
@@ -516,7 +533,7 @@ export default function PromotionsPage() {
                 ) : (
                   <>
                     <p className="mt-1 text-xs text-muted-foreground">
-                      Currently models only a non-returned bonus bet with no qualifying cash deposit or stake. It uses a fresh saved orderbook ladder, an owner-approved settlement review, and a completed prediction-market ledger account. Other offers receive an explanation, not an ROI.
+                      Models bonus bets only when the terms explicitly say the stake is returned as cash or not returned, require no cash deposit, qualifying cash stake, or wagering, and fit the reviewed cap. It uses a fresh saved orderbook ladder, an owner-approved settlement review, and a completed prediction-market ledger account. Other offer types and multi-stage terms receive an explanation, not an ROI.
                     </p>
                     <div className="mt-3 grid gap-3 sm:grid-cols-2">
                       <label className="block text-xs font-semibold text-muted-foreground">Fresh, rules-reviewed saved market
@@ -585,7 +602,7 @@ function Field({ field, value, evidence, sourceText, onValue, onEvidence }: {
   const selectOptions = field === "promotionType"
     ? [["", "Unknown"], ["risk_free_bet", "Risk-free bet"], ["bonus_bet", "Bonus bet"], ["deposit_match", "Deposit match"], ["odds_boost", "Odds boost"], ["other", "Other"]]
     : field === "stakeReturn"
-      ? [["", "Unknown"], ["returned", "Returned"], ["not_returned", "Not returned"]]
+      ? [["", "Unknown"], ["returned", "Returned (cash treatment unclear)"], ["returned_as_cash", "Returned as cash"], ["not_returned", "Not returned"]]
       : field === "optIn"
         ? [["", "Unknown"], ["required", "Required"], ["not_required", "Not required"]]
         : null;
@@ -639,6 +656,7 @@ function Calculation({ result }: { result: Record<string, unknown> }) {
     </div>;
   }
   const rows: [string, unknown][] = [
+    ["Bonus stake treatment", result.stakeReturn === "returned_as_cash" ? "Returned as cash" : "Not returned"],
     ["Required capital", result.requiredCapitalCents],
     ["Contract cost", result.contractCostCents],
     ["Estimated fee", result.feeEstimateCents],

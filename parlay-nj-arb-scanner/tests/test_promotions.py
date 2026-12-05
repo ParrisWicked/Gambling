@@ -56,14 +56,20 @@ class PromotionsTests(unittest.TestCase):
         self.environment.stop()
         self.temp.cleanup()
 
-    def payload(self):
+    def payload(self, source=None, stake_return="not_returned"):
+        source = source or self.source
+        stake_return_quote = (
+            "Bonus stake is returned as cash" if stake_return == "returned_as_cash"
+            else "Bonus stake is returned" if stake_return == "returned"
+            else "Bonus stake is not returned"
+        )
         values = {
             "promotionType": ("bonus_bet", "Bonus bet"),
             "amountCents": (1000, "$10.00 bonus amount"),
             "qualifyingDepositCents": (0, "No deposit required"),
             "qualifyingStakeCents": (0, "No qualifying cash stake required"),
             "minimumOddsAmerican": (100, "Minimum odds +100"),
-            "stakeReturn": ("not_returned", "Bonus stake is not returned"),
+            "stakeReturn": (stake_return, stake_return_quote),
             "optIn": ("required", "Opt-in required"),
             "deadline": ("Expires 2027-12-31", "Expires 2027-12-31"),
             "wageringRequirement": ("No wagering requirement", "No wagering requirement"),
@@ -74,18 +80,41 @@ class PromotionsTests(unittest.TestCase):
         evidence = {}
         payload = {key: None for key in FIELD_KEYS}
         for key, (value, quote) in values.items():
-            start = self.source.index(quote)
+            start = source.index(quote)
             payload[key] = value
             evidence[key] = {"quote": quote, "start": start, "end": start + len(quote)}
         payload["evidence"] = evidence
         payload["contradictions"] = []
         return payload
 
-    def approved_bonus(self):
-        record = create_promotion(self.conn, self.owner, self.source)
-        record = save_promotion(self.conn, self.owner, record["id"], 1, self.source, self.payload())
+    def approved_bonus(self, stake_return="not_returned"):
+        source = self.source
+        if stake_return == "returned_as_cash":
+            source = source.replace("Bonus stake is not returned", "Bonus stake is returned as cash")
+        elif stake_return == "returned":
+            source = source.replace("Bonus stake is not returned", "Bonus stake is returned")
+        record = create_promotion(self.conn, self.owner, source)
+        record = save_promotion(
+            self.conn, self.owner, record["id"], 1, source,
+            self.payload(source, stake_return),
+        )
         record = review_promotion(self.conn, self.owner, record["id"], record["version"], "approve", self.owner)
         return record
+
+    def rebase_evidence(self, payload, source):
+        payload = dict(payload)
+        payload["evidence"] = dict(payload["evidence"])
+        for key, item in payload["evidence"].items():
+            if item is None:
+                continue
+            if item["quote"] not in source:
+                raise AssertionError(f"Cannot rebase {key} source evidence: {item['quote']}")
+            start = source.index(item["quote"])
+            payload["evidence"][key] = {
+                "quote": item["quote"], "start": start,
+                "end": start + len(item["quote"]),
+            }
+        return payload
 
     def reviewed_market_and_account(self):
         now = datetime.now(timezone.utc)
@@ -153,6 +182,8 @@ class PromotionsTests(unittest.TestCase):
         record = save_promotion(self.conn, self.owner, record["id"], 1, self.source, incomplete)
         with self.assertRaisesRegex(PromotionError, "Complete every promotion condition"):
             review_promotion(self.conn, self.owner, record["id"], record["version"], "approve", self.owner)
+        with self.assertRaisesRegex(PromotionError, "Only the current approved version"):
+            calculate_promotion(self.conn, self.owner, record["id"], record["version"], {})
         contradictory = self.payload()
         q1, q2 = "No deposit required.", "No qualifying cash stake required."
         contradictory["contradictions"] = [{
@@ -251,23 +282,149 @@ class PromotionsTests(unittest.TestCase):
                 "ledgerAccountId": account_id,
             })
 
-    def test_unsupported_type_returns_explanation_without_roi(self):
-        record = self.approved_bonus()
-        edited = dict(record["payload"])
-        edited["promotionType"] = "deposit_match"
-        edited["evidence"] = dict(edited["evidence"])
-        edited["evidence"]["promotionType"] = {
-            "quote": "Bonus bet", "start": self.source.index("Bonus bet"),
-            "end": self.source.index("Bonus bet") + len("Bonus bet"),
-        }
-        record = save_promotion(self.conn, self.owner, record["id"], record["version"], self.source, edited)
-        record = review_promotion(self.conn, self.owner, record["id"], record["version"], "approve", self.owner)
+    def test_returned_bonus_stake_uses_full_payout_and_saved_depth(self):
+        record = self.approved_bonus("returned_as_cash")
+        comparison_id, account_id = self.reviewed_market_and_account()
         result = calculate_promotion(self.conn, self.owner, record["id"], record["version"], {
-            "sportsbookOddsAmerican": 100, "comparisonId": -1,
-            "ledgerAccountId": "not-used",
+            "sportsbookOddsAmerican": 100, "comparisonId": comparison_id,
+            "ledgerAccountId": account_id, "capitalBudgetCents": 500,
         })
-        self.assertFalse(result["calculation"]["result"]["supported"])
-        self.assertNotIn("roiPct", result["calculation"]["result"])
+        calculation = result["calculation"]["result"]
+        self.assertTrue(calculation["supported"])
+        self.assertEqual(calculation["stakeReturn"], "returned_as_cash")
+        self.assertEqual(calculation["exchangeContracts"], 11)
+        self.assertEqual(calculation["netIfSportsbookWinsCents"], 1540)
+        self.assertEqual(calculation["netIfExchangeWinsCents"], 640)
+        self.assertEqual(calculation["worstCaseNetCents"], 640)
+        self.assertIn("returned as cash", " ".join(calculation["settlementAssumptions"]))
+        self.assertEqual(calculation["feeEstimateCents"], 20)
+
+    def test_ambiguous_returned_bonus_stake_never_shows_roi(self):
+        record = self.approved_bonus("returned")
+        result = calculate_promotion(self.conn, self.owner, record["id"], record["version"], {})
+        calculation = result["calculation"]["result"]
+        self.assertFalse(calculation["supported"])
+        self.assertNotIn("roiPct", calculation)
+        self.assertIn("returned as cash", calculation["explanation"])
+
+    def test_bonus_amount_above_reviewed_cap_never_shows_roi(self):
+        record = self.approved_bonus()
+        comparison_id, account_id = self.reviewed_market_and_account()
+        source = self.source.replace("Maximum bonus $10.00", "Maximum bonus $5.00")
+        changed = dict(record["payload"])
+        changed["applicableCapCents"] = 500
+        changed["capNotes"] = "Maximum bonus $5.00"
+        changed["evidence"] = dict(changed["evidence"])
+        cap_quote = "Maximum bonus $5.00"
+        for key in ("applicableCapCents", "capNotes"):
+            changed["evidence"][key] = {
+                "quote": cap_quote, "start": 0, "end": len(cap_quote),
+            }
+        changed = self.rebase_evidence(changed, source)
+        record = save_promotion(
+            self.conn, self.owner, record["id"], record["version"], source, changed,
+        )
+        record = review_promotion(
+            self.conn, self.owner, record["id"], record["version"], "approve", self.owner,
+        )
+        result = calculate_promotion(self.conn, self.owner, record["id"], record["version"], {
+            "sportsbookOddsAmerican": 100, "comparisonId": comparison_id,
+            "ledgerAccountId": account_id,
+        })
+        calculation = result["calculation"]["result"]
+        self.assertFalse(calculation["supported"])
+        self.assertNotIn("roiPct", calculation)
+        self.assertIn("applicable cap", calculation["explanation"])
+
+    def test_bonus_with_extra_wagering_or_qualifying_stage_never_shows_roi(self):
+        record = self.approved_bonus()
+        comparison_id, account_id = self.reviewed_market_and_account()
+        wagering_source = self.source.replace(
+            "No wagering requirement", "5x wagering requirement",
+        )
+        changed = dict(record["payload"])
+        changed["wageringRequirement"] = "5x wagering requirement"
+        changed["evidence"] = dict(changed["evidence"])
+        quote = "5x wagering requirement"
+        start = wagering_source.index(quote)
+        changed["evidence"]["wageringRequirement"] = {
+            "quote": quote, "start": start, "end": start + len(quote),
+        }
+        changed = self.rebase_evidence(changed, wagering_source)
+        record = save_promotion(
+            self.conn, self.owner, record["id"], record["version"], wagering_source, changed,
+        )
+        record = review_promotion(
+            self.conn, self.owner, record["id"], record["version"], "approve", self.owner,
+        )
+        result = calculate_promotion(self.conn, self.owner, record["id"], record["version"], {
+            "sportsbookOddsAmerican": 100, "comparisonId": comparison_id,
+            "ledgerAccountId": account_id,
+        })
+        calculation = result["calculation"]["result"]
+        self.assertFalse(calculation["supported"])
+        self.assertNotIn("roiPct", calculation)
+        self.assertIn("no-wagering", calculation["explanation"])
+
+        stake_source = self.source.replace(
+            "No qualifying cash stake required", "Qualifying cash stake required $5.00",
+        )
+        changed = dict(record["payload"])
+        changed["qualifyingStakeCents"] = 500
+        changed["wageringRequirement"] = "No wagering requirement"
+        changed["evidence"] = dict(changed["evidence"])
+        stake_quote = "Qualifying cash stake required $5.00"
+        stake_start = stake_source.index(stake_quote)
+        changed["evidence"]["qualifyingStakeCents"] = {
+            "quote": stake_quote, "start": stake_start,
+            "end": stake_start + len(stake_quote),
+        }
+        no_wager_quote = "No wagering requirement"
+        no_wager_start = stake_source.index(no_wager_quote)
+        changed["evidence"]["wageringRequirement"] = {
+            "quote": no_wager_quote, "start": no_wager_start,
+            "end": no_wager_start + len(no_wager_quote),
+        }
+        changed = self.rebase_evidence(changed, stake_source)
+        record = save_promotion(
+            self.conn, self.owner, record["id"], record["version"], stake_source, changed,
+        )
+        record = review_promotion(
+            self.conn, self.owner, record["id"], record["version"], "approve", self.owner,
+        )
+        result = calculate_promotion(self.conn, self.owner, record["id"], record["version"], {
+            "sportsbookOddsAmerican": 100, "comparisonId": comparison_id,
+            "ledgerAccountId": account_id,
+        })
+        calculation = result["calculation"]["result"]
+        self.assertFalse(calculation["supported"])
+        self.assertNotIn("roiPct", calculation)
+        self.assertIn("multi-stage", calculation["explanation"])
+
+    def test_unsupported_type_returns_explanation_without_roi(self):
+        for promotion_type in ("risk_free_bet", "deposit_match", "odds_boost", "other"):
+            with self.subTest(promotion_type=promotion_type):
+                record = self.approved_bonus()
+                edited = dict(record["payload"])
+                edited["promotionType"] = promotion_type
+                edited["evidence"] = dict(edited["evidence"])
+                edited["evidence"]["promotionType"] = {
+                    "quote": "Bonus bet", "start": self.source.index("Bonus bet"),
+                    "end": self.source.index("Bonus bet") + len("Bonus bet"),
+                }
+                record = save_promotion(
+                    self.conn, self.owner, record["id"], record["version"], self.source, edited,
+                )
+                record = review_promotion(
+                    self.conn, self.owner, record["id"], record["version"], "approve", self.owner,
+                )
+                result = calculate_promotion(self.conn, self.owner, record["id"], record["version"], {
+                    "sportsbookOddsAmerican": 100, "comparisonId": -1,
+                    "ledgerAccountId": "not-used",
+                })
+                calculation = result["calculation"]["result"]
+                self.assertFalse(calculation["supported"])
+                self.assertNotIn("roiPct", calculation)
 
     def test_gemini_request_token_and_estimated_cost_limits_are_persistent(self):
         self.reconcile_gemini()

@@ -14,5 +14,6 @@ export type PromotionPayloadStakeReturn = typeof PromotionPayloadStakeReturn[key
 
 export const PromotionPayloadStakeReturn = {
   returned: 'returned',
+  returned_as_cash: 'returned_as_cash',
   not_returned: 'not_returned',
 } as const;
