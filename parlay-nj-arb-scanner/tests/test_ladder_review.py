@@ -5,7 +5,7 @@ import os
 import sqlite3
 import tempfile
 import unittest
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 from unittest.mock import patch
@@ -15,7 +15,10 @@ from src.comparison_sheet import read_sheet
 from src.cross_platform_data import read_cross_platform, calculate_saved, quote_status, MAX_COMPARISON_BYTES
 from src.kalshi import buy_ladder, KalshiClient, BOOK_DEPTH, strict_time
 from src.kalshi_scan import scan_sport
-from src.ladder_math import consume, hedge_ladder, optimize_ladder
+from src.ladder_math import consume, hedge_ladder, optimize_ladder, size_ladder
+from src.fee_spec_review import (
+    compare_fee_documentation, fee_spec_status, record_fee_documentation_check,
+)
 from src.settlement_review import FIELDS, list_review_history, save_review, evidence_version
 from src.store_backup import backup, restore
 from test_kalshi import NOW, SPORT, FakeKalshi, fixture_event
@@ -24,6 +27,57 @@ from test_kalshi import NOW, SPORT, FakeKalshi, fixture_event
 def book(raw=None):
     return buy_ladder({"orderbook_fp": {"yes_dollars": raw or [
         [".40", "100.00"], [".80", "10.90"], [".60", "20.99"]]}}, "no")
+
+
+class FeeSpecProvenanceTests(unittest.TestCase):
+    FIXTURES = Path(__file__).parent / "fixtures"
+
+    def document(self, name):
+        return json.loads((self.FIXTURES / name).read_text(encoding="utf-8"))
+
+    def test_verified_spec_age_is_dated_and_warns_at_review_deadline(self):
+        recent = fee_spec_status(NOW)
+        self.assertEqual(recent["feeSpecVersion"], "kalshi-official-fees-verified-2026-12-03")
+        self.assertEqual(recent["feeSpecCheckedAt"], "2026-12-03")
+        self.assertEqual(recent["feeSpecReviewDueAt"], "2027-03-03")
+        self.assertEqual(recent["feeSpecStatus"], "current")
+        self.assertEqual(recent["feeSpecWarning"], "")
+        due = fee_spec_status(datetime(2027, 3, 3, tzinfo=timezone.utc))
+        self.assertEqual(due["feeSpecStatus"], "review_due")
+        self.assertIn("last verified 2026-12-03", due["feeSpecWarning"])
+        self.assertIn("due for review by 2027-03-03", due["feeSpecWarning"])
+
+    def test_only_explicit_approved_check_records_changed_rules(self):
+        with tempfile.TemporaryDirectory() as temp:
+            state_path = Path(temp) / "fee-spec-state.json"
+            changed = self.document("kalshi_fee_spec_changed.json")
+            unapproved = compare_fee_documentation(changed)
+            self.assertEqual(unapproved["status"], "approval_required")
+            self.assertFalse(state_path.exists())
+            with self.assertRaises(PermissionError):
+                record_fee_documentation_check(changed, state_path=state_path)
+            self.assertFalse(state_path.exists())
+
+            result = record_fee_documentation_check(
+                changed, approved=True, checked_at="2026-12-05", state_path=state_path,
+            )
+            self.assertTrue(result["changed"])
+            self.assertEqual(result["status"], "changed")
+            self.assertIn("existing fee model remains unchanged", result["warning"])
+            status = fee_spec_status(NOW, state_path=state_path)
+            self.assertEqual(status["feeSpecStatus"], "changed")
+            self.assertIn("existing fee model is unchanged", status["feeSpecWarning"])
+
+    def test_matching_stored_doc_fixture_keeps_baseline_and_model_version(self):
+        baseline = self.document("kalshi_fee_spec_verified.json")
+        result = compare_fee_documentation(baseline, approved=True)
+        self.assertFalse(result["changed"])
+        self.assertEqual(result["status"], "current")
+        sized = size_ladder(100, 130, book(), 35, 1)
+        self.assertEqual(sized["feeVersion"], "kalshi-quadratic-taker-2026-12-03")
+        self.assertEqual(sized["feeSpecVersion"], "kalshi-official-fees-verified-2026-12-03")
+        self.assertAlmostEqual(sized["modelFee"], .532)
+        self.assertAlmostEqual(sized["feeEstimate"], 0.57)
 
 
 class LadderTests(unittest.TestCase):

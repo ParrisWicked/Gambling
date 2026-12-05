@@ -82,6 +82,10 @@ export function SizingMeta({ s }: { s: HedgeSizing }) {
       <p className="text-[11px] text-muted-foreground" data-testid="text-fee-note">
         Outcomes use the conservative fee reserve, not the model fee.{s.feeNote ? ` ${s.feeNote}` : ""}{s.feeVersion ? ` (fee schedule ${s.feeVersion})` : ""}
       </p>
+      {s.feeSpecWarning && <p role="alert" data-testid="text-fee-spec-warning"
+        className="flex gap-2 rounded-md border border-[hsl(var(--stale)/.4)] bg-[hsl(var(--stale)/.1)] px-2.5 py-2 text-[11px] font-semibold text-[hsl(var(--stale))]">
+        <AlertTriangle className="h-3.5 w-3.5 shrink-0" />{s.feeSpecWarning}
+      </p>}
     </div>
   );
 }

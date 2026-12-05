@@ -213,7 +213,7 @@ export default function SheetPage() {
                         const v = r.values[c.key];
                         const sticky = c.key === stickyKey;
                         const isNum = NUMERIC.has(c.format) && typeof v === "number";
-                        const badgeish = typeof v === "string" && /HISTORICAL|REVIEW REQUIRED|STALE|UNKNOWN/.test(v);
+                          const badgeish = typeof v === "string" && /HISTORICAL|REVIEW REQUIRED|STALE|UNKNOWN|RESEARCH WARNING|FEE SPECIFICATION/.test(v);
                         return (
                           <td key={c.key} title={v == null ? "Unavailable" : String(v)}
                             className={cn("border-b border-r px-2 py-1 whitespace-nowrap transition-colors group-hover:bg-accent/[0.07]",

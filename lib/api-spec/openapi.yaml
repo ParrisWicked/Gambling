@@ -824,6 +824,11 @@ components:
         modelFee: { type: number }
         feeVersion: { type: string }
         feeNote: { type: string }
+        feeSpecVersion: { type: string }
+        feeSpecCheckedAt: { type: string }
+        feeSpecReviewDueAt: { type: string }
+        feeSpecStatus: { type: string, enum: [current, review_due, changed] }
+        feeSpecWarning: { type: string }
         depthComplete: { type: boolean }
         fullySized: { type: boolean }
     KalshiStatus:
@@ -839,6 +844,11 @@ components:
         status: { type: string }
         lastScanAt: { type: ["string", "null"] }
         message: { type: string }
+        feeSpecVersion: { type: string }
+        feeSpecCheckedAt: { type: string }
+        feeSpecReviewDueAt: { type: string }
+        feeSpecStatus: { type: string, enum: [current, review_due, changed] }
+        feeSpecWarning: { type: string }
         comparisonsTotal: { type: integer }
         comparisonsShown: { type: integer }
         comparisonLimitReached: { type: boolean }

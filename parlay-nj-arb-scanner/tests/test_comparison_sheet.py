@@ -5,7 +5,7 @@ import sqlite3
 import tempfile
 import time
 import unittest
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 from unittest.mock import patch
@@ -113,6 +113,16 @@ class ComparisonSheetTests(unittest.TestCase):
         missing = str(Path(self.temp.name) / "missing.db")
         self.assertEqual(read_sheet(db_path=missing)["rows"], [])
         self.assertFalse(os.path.exists(missing))
+
+    def test_fee_review_warning_is_visible_in_sheet_and_export_evidence(self):
+        review_day = datetime(2027, 3, 3, tzinfo=timezone.utc)
+        data = read_sheet(db_path=self.path, now=review_day)
+        self.assertIn("Research warning:", data["notes"])
+        self.assertIn("Official Fee Specification Review", {column["label"] for column in data["columns"]})
+        row = next(r for r in data["rows"] if r["kind"] == "kalshi")
+        self.assertIn("review by 2027-03-03", row["values"]["feeSpecWarning"])
+        self.assertIn("Research warning:", row["values"]["feeEvidence"])
+        self.assertIn("review_due", row["comparison"]["sizing"]["feeSpecStatus"])
 
     def test_schema_four_backup_restores_with_sheet_migration_and_spend_hold(self):
         conn = sqlite3.connect(self.path)

@@ -52,6 +52,7 @@ def columns():
         ("slippageCents", "Slippage From Best Ask (¢)", "decimal", False),
         ("modelFee", "Unrounded Per-price Model Fee ($)", "decimal", False),
         ("feeEvidence", "Fee Model / Reserve Assumptions", "text", False),
+        ("feeSpecWarning", "Official Fee Specification Review", "text", False),
         ("ladderEvidence", "Saved Ask Ladder Evidence", "text", False),
         ("allocations", "Per-level Fill Allocations", "text", False),
         ("coverageWarning", "Original Scan Coverage", "text", False),

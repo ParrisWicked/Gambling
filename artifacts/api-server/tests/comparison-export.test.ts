@@ -101,6 +101,7 @@ with contextlib.redirect_stdout(io.StringIO()):
     assert.match(cell("ladderEvidence", hedgeIndex).text, /levels/);
     assert.match(cell("allocations", hedgeIndex).text, /modelFee/);
     assert.ok(cell("coverageWarning", hedgeIndex).text.length);
+    assert.match(sheet.getRow(3).values.join(" "), /Official Fee Specification Review/);
     // Cash-arb stakes still support real dependent recalculation.
     assert.equal(cell("leg_a_stake", cashIndex).protection.locked, false);
     cell("leg_a_stake", cashIndex).value = 20;
@@ -115,6 +116,7 @@ with contextlib.redirect_stdout(io.StringIO()):
     const csv = await csvResponse.text();
     assert.match(csv, /Conditional Min Net/);
     assert.match(csv, /Original Scan Coverage/);
+    assert.match(csv, /Official Fee Specification Review/);
     assert.match(csv, /REVIEW REQUIRED/);
     assert.match(csv, /HISTORICAL/);
     const unknown = await fetch(base + urls[0] + "?eventId=unknown");

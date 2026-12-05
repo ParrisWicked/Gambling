@@ -3,6 +3,7 @@ from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR
 
 from .kalshi import number
 from .hedging import decimal_odds, ceil_cent, CENT, MAX_CONTRACTS
+from .fee_spec_review import fee_spec_status
 
 FEE_VERSION = "kalshi-quadratic-taker-2026-12-03"
 FEE_NOTE = ("Quadratic taker model summed at each execution price, never VWAP. "
@@ -50,7 +51,7 @@ def consume(ladder, requested, multiplier, fee_type="quadratic"):
     filled = int(n) - remain
     vwap = raw_cost / filled if filled else Decimal(0)
     best = number(ladder["levels"][0]["ask"]) if ladder["levels"] else Decimal(0)
-    return {"requestedContracts": int(n), "filledContracts": filled, "unfilledContracts": remain,
+    result = {"requestedContracts": int(n), "filledContracts": filled, "unfilledContracts": remain,
             "allocations": allocations, "contractCost": float(ceil_cent(raw_cost)),
             "rawContractCost": str(raw_cost), "vwap": float(vwap),
             "slippageCents": float((vwap - best) * 100) if filled else 0,
@@ -58,9 +59,17 @@ def consume(ladder, requested, multiplier, fee_type="quadratic"):
             "feeVersion": FEE_VERSION, "feeNote": FEE_NOTE,
             "depthComplete": ladder.get("complete") is True,
             "fullySized": remain == 0 and ladder.get("complete") is True}
+    return result
 
 
-def size_ladder(stake, american, ladder, requested, multiplier, fee_type="quadratic"):
+def add_fee_provenance(sizing, now=None):
+    """Attach current spec-review state without changing any historical fee math."""
+    sizing.update(fee_spec_status(now))
+    return sizing
+
+
+def size_ladder(stake, american, ladder, requested, multiplier, fee_type="quadratic",
+                include_provenance=True):
     stake, dec = number(stake), decimal_odds(american)
     if not Decimal(".01") <= stake <= 100000 or stake != stake.quantize(CENT):
         raise ValueError("Stake must have at most two decimals and be $0.01–$100,000.")
@@ -70,12 +79,13 @@ def size_ladder(stake, american, ladder, requested, multiplier, fee_type="quadra
     book = (stake * dec - outlay).quantize(CENT, rounding=ROUND_FLOOR)
     exchange = (Decimal(fill["filledContracts"]) - outlay).quantize(CENT, rounding=ROUND_FLOOR)
     minimum = min(book, exchange)
-    return {**fill, "sportsbookStake": float(stake), "contracts": fill["filledContracts"],
+    result = {**fill, "sportsbookStake": float(stake), "contracts": fill["filledContracts"],
             "contractPrice": fill["vwap"], "hedgeOutlay": float(cost+fee), "totalOutlay": float(outlay),
             "netIfSportsbookWins": float(book), "netIfKalshiWins": float(exchange),
             "minProfit": float(minimum), "roiPct": float((minimum/outlay*100).quantize(CENT, rounding=ROUND_FLOOR)),
             "unhedgedWorstCase": float(-stake), "liquidityLimited": not fill["fullySized"],
             "improvesWorstCase": minimum > -stake}
+    return add_fee_provenance(result) if include_provenance else result
 
 
 def hedge_ladder(stake, american, ladder, multiplier, fee_type="quadratic", requested=None):
@@ -103,7 +113,8 @@ def optimize_ladder(budget, american, ladder, multiplier, step=1, fee_type="quad
             stake = count * step
             if stake < step or stake != stake.quantize(CENT):
                 continue
-            row = size_ladder(stake, american, ladder, n, multiplier, fee_type)
+            row = size_ladder(stake, american, ladder, n, multiplier, fee_type,
+                              include_provenance=False)
             if number(row["totalOutlay"]) <= budget and (
                 best is None or (row["minProfit"], row["roiPct"]) > (best["minProfit"], best["roiPct"])):
                 best = row
@@ -115,4 +126,4 @@ def optimize_ladder(budget, american, ladder, multiplier, step=1, fee_type="quad
             best["liquidityLimited"] = True
             best["fullySized"] = False
             best["feeNote"] += " Available depth constrained the budget-sized pair; remaining budget is not deployed."
-    return best
+    return add_fee_provenance(best) if best else None

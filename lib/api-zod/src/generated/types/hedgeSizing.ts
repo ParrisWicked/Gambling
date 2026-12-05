@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { HedgeSizingFeeSpecStatus } from './hedgeSizingFeeSpecStatus';
 import type { LevelAllocation } from './levelAllocation';
 
 export interface HedgeSizing {
@@ -31,6 +32,11 @@ export interface HedgeSizing {
   modelFee?: number;
   feeVersion?: string;
   feeNote?: string;
+  feeSpecVersion?: string;
+  feeSpecCheckedAt?: string;
+  feeSpecReviewDueAt?: string;
+  feeSpecStatus?: HedgeSizingFeeSpecStatus;
+  feeSpecWarning?: string;
   depthComplete?: boolean;
   fullySized?: boolean;
 }

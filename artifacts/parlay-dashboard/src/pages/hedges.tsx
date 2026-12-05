@@ -145,6 +145,14 @@ function KalshiStrip({ k }: { k: NonNullable<ReturnType<typeof useScanner>["data
           )}
         </div>
       )}
+      {k.feeSpecWarning && (
+        <div role="alert" className="col-span-2 flex items-start gap-2 border-t border-[hsl(var(--stale)/.35)] bg-[hsl(var(--stale)/.08)] px-3 py-2.5 text-xs sm:col-span-3 lg:col-span-6" data-testid="panel-fee-spec-warning">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[hsl(var(--stale))]" />
+          <div><b>Fee schedule research warning</b><p className="mt-0.5">{k.feeSpecWarning}</p>
+            <p className="mt-1 text-[10px] text-muted-foreground">Verified {k.feeSpecCheckedAt} · review due {k.feeSpecReviewDueAt} · {k.feeSpecVersion}</p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

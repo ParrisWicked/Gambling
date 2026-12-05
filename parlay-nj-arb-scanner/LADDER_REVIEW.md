@@ -44,6 +44,22 @@ multiplier 0–10 are supported. The explicit scan captures the series schedule.
 Unsupported schedules fail closed. No maker or FCM-specific surcharges are
 inferred. The owner must verify their account's current fee terms.
 
+The calculator records the verified specification version and check date. It
+raises a research warning after 90 days without another review (review due
+2027-03-03 for this check). A manual documentation comparison is offline and
+requires an explicit `--approve-check` after reviewing the official sources:
+
+```sh
+python -m src.fee_spec_review --document path/to/reviewed-fee-rules.json --approve-check
+```
+
+The comparison checks the manually extracted fee-rule facts against
+`fee_spec_baseline.json`. A difference is recorded as `changed` and shown in
+Hedges, Sheet View and exports. It does not update or accept a new fee model;
+the current and historical calculations retain their existing assumptions.
+Without `--approve-check`, no check is recorded. No background polling or
+market-data request is performed by this review command.
+
 `modelFee` sums the quadratic model **at each consumed price**, never at VWAP.
 `feeEstimate` used in payout arithmetic is a conservative reserve, not an exact
 exchange debit: for each consumed level, round the model for a 0.01-contract fill

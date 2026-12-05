@@ -318,6 +318,15 @@ export interface ScannerError {
   error: string;
 }
 
+export type KalshiStatusFeeSpecStatus = typeof KalshiStatusFeeSpecStatus[keyof typeof KalshiStatusFeeSpecStatus];
+
+
+export const KalshiStatusFeeSpecStatus = {
+  current: 'current',
+  review_due: 'review_due',
+  changed: 'changed',
+} as const;
+
 export interface KalshiScanRun {
   id: number;
   sport: string;
@@ -337,6 +346,11 @@ export interface KalshiStatus {
   /** @nullable */
   lastScanAt: string | null;
   message: string;
+  feeSpecVersion?: string;
+  feeSpecCheckedAt?: string;
+  feeSpecReviewDueAt?: string;
+  feeSpecStatus?: KalshiStatusFeeSpecStatus;
+  feeSpecWarning?: string;
   comparisonsTotal?: number;
   comparisonsShown?: number;
   comparisonLimitReached?: boolean;
@@ -385,6 +399,15 @@ export interface LevelAllocation {
   modelFee: string;
 }
 
+export type HedgeSizingFeeSpecStatus = typeof HedgeSizingFeeSpecStatus[keyof typeof HedgeSizingFeeSpecStatus];
+
+
+export const HedgeSizingFeeSpecStatus = {
+  current: 'current',
+  review_due: 'review_due',
+  changed: 'changed',
+} as const;
+
 export interface HedgeSizing {
   sportsbookStake: number;
   contracts: number;
@@ -409,6 +432,11 @@ export interface HedgeSizing {
   modelFee?: number;
   feeVersion?: string;
   feeNote?: string;
+  feeSpecVersion?: string;
+  feeSpecCheckedAt?: string;
+  feeSpecReviewDueAt?: string;
+  feeSpecStatus?: HedgeSizingFeeSpecStatus;
+  feeSpecWarning?: string;
   depthComplete?: boolean;
   fullySized?: boolean;
 }

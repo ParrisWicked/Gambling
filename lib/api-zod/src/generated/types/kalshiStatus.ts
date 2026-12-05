@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { KalshiScanRun } from './kalshiScanRun';
+import type { KalshiStatusFeeSpecStatus } from './kalshiStatusFeeSpecStatus';
 
 export interface KalshiStatus {
   supportedSports: string[];
@@ -16,6 +17,11 @@ export interface KalshiStatus {
   /** @nullable */
   lastScanAt: string | null;
   message: string;
+  feeSpecVersion?: string;
+  feeSpecCheckedAt?: string;
+  feeSpecReviewDueAt?: string;
+  feeSpecStatus?: KalshiStatusFeeSpecStatus;
+  feeSpecWarning?: string;
   comparisonsTotal?: number;
   comparisonsShown?: number;
   comparisonLimitReached?: boolean;

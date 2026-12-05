@@ -1,0 +1,15 @@
+{
+  "source": "Stored extract verified against the official sources listed in LADDER_REVIEW.md on 2026-12-03.",
+  "feeRules": {
+    "effectiveDate": "2026-07-07",
+    "formula": "0.07 * multiplier * contracts * price * (1 - price)",
+    "supportedFeeTypes": [
+      "quadratic",
+      "quadratic_with_maker_fees"
+    ],
+    "tradeFeeRounding": "microdollar_ceiling_with_per_order_accumulator",
+    "directMemberBalancePrecision": "0.0001",
+    "nonDirectBalancePrecision": "0.01",
+    "accumulatorRebates": "capped"
+  }
+}

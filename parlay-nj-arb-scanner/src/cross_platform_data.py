@@ -9,7 +9,8 @@ from pathlib import Path
 from .arb_alert_bot import MAX_QUOTE_AGE_SECONDS, _as_utc_datetime, _safe_error, runtime_path
 from .hedging import hedge_existing
 from .kalshi import SERIES, SNAPSHOT_SECONDS, MAX_ORDERBOOKS, strict_time
-from .ladder_math import hedge_ladder, validate_fee
+from .ladder_math import add_fee_provenance, hedge_ladder, validate_fee
+from .fee_spec_review import fee_spec_status
 from .settlement_review import project_review
 from .store import connect_store
 
@@ -36,6 +37,7 @@ def quote_status(payload, now):
 
 def read_cross_platform(conn=None, now=None):
     now = now or datetime.now(timezone.utc)
+    fee_status = fee_spec_status(now)
     result = {
         "kalshi": {
             "supportedSports": list(SERIES), "snapshotSeconds": SNAPSHOT_SECONDS,
@@ -44,6 +46,7 @@ def read_cross_platform(conn=None, now=None):
             "message": "No Kalshi comparisons saved yet. The next explicitly requested scan checks NBA/NHL game-winner markets. No trading key is needed.",
             "runs": [],
             "comparisonsTotal": 0, "comparisonsShown": 0, "comparisonLimitReached": False,
+            **fee_status,
         },
         "comparisons": [],
     }
@@ -71,6 +74,9 @@ def read_cross_platform(conn=None, now=None):
             "coverageWarning": payload.get("coverageWarning", "Legacy capture: scan coverage not retained."),
             **project_review(conn, row["id"], payload),
         }
+        projected["sizing"] = add_fee_provenance(dict(payload.get("sizing") or {}), now)
+        if fee_status["feeSpecWarning"]:
+            projected["warning"] = (projected.get("warning", "") + " " + fee_status["feeSpecWarning"]).strip()
         # Bound the serialized representation actually sent on stdout, including
         # default JSON Unicode escaping. Never let valid stored evidence turn the
         # whole dashboard into a maxBuffer failure.
@@ -110,6 +116,7 @@ def calculate_saved(comparison_id, stake, db_path=None, now=None, sportsbook_odd
                 raise ValueError("Legacy single-level records do not support requested-contract edits.")
             sized = hedge_existing(stake, odds, payload["contractPrice"],
                                    payload["availableContracts"], payload["feeMultiplier"])
+        sized = add_fee_provenance(sized, now or datetime.now(timezone.utc))
         return {"comparisonId": comparison_id, "americanOdds": int(odds), "sizing": sized,
                 **project_review(conn, comparison_id, payload, sized),
                 "coverageWarning": payload.get("coverageWarning", "Legacy capture: scan coverage not retained."),

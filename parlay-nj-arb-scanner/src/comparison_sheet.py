@@ -15,6 +15,8 @@ from .sheet_columns import BOOKS, columns
 from .sheet_math import audit
 from .store import connect_store
 from .settlement_review import project_review, COMPLETION
+from .fee_spec_review import fee_spec_status
+from .ladder_math import add_fee_provenance
 
 MAX_ROWS = 10000
 NOTE = ("HISTORICAL saved snapshots, not live executable prices. *Conditional Min Net means "
@@ -118,8 +120,10 @@ def add_quotes(row, group, selected=()):
 
 def read_sheet(event_id=None, db_path=None, now=None):
     now = now or datetime.now(timezone.utc)
+    fee_status = fee_spec_status(now)
+    notes = NOTE + ((" " + fee_status["feeSpecWarning"]) if fee_status["feeSpecWarning"] else "")
     result = {"generatedAt": now.isoformat(), "columns": columns(), "rows": [],
-              "notes": NOTE, "alertHistory": [], "scans": []}
+              "notes": notes, "alertHistory": [], "scans": []}
     path = Path(db_path or runtime_path("ARB_DB_PATH", "arb_scanner.db"))
     if not path.is_file():
         return result
@@ -225,9 +229,9 @@ def read_sheet(event_id=None, db_path=None, now=None):
                                comp["observedAt"], comp["startTime"], "kalshi",
                                "STALE" if status == "stale" else "UNKNOWN")
                 source = snapshots.get((comp["sport"], comp["eventId"], comp.get("sourceCapturedAt")))
-                sized, v = comp["sizing"], row["values"]
+                sized, v = add_fee_provenance(dict(comp["sizing"]), now), row["values"]
                 review = project_review(conn, saved["id"], comp)
-                row["comparison"] = {**comp, "id": saved["id"], "fingerprint": saved["fingerprint"],
+                row["comparison"] = {**comp, "sizing": sized, "id": saved["id"], "fingerprint": saved["fingerprint"],
                                      "quoteStatus": status, **review,
                                      "coverageWarning": comp.get("coverageWarning", "Legacy scan coverage unavailable.")}
                 add_quotes(row, source[1].get("h2h") if source else None,
@@ -247,7 +251,9 @@ def read_sheet(event_id=None, db_path=None, now=None):
                     unfilledContracts=sized.get("unfilledContracts"),
                     slippageCents=sized.get("slippageCents"),
                     modelFee=sized.get("modelFee"),
-                    feeEvidence=sized.get("feeNote", "Legacy single-level fee estimate; no ladder reconstruction."),
+                    feeEvidence=(sized.get("feeNote", "Legacy single-level fee estimate; no ladder reconstruction.")
+                                 + ((" " + fee_status["feeSpecWarning"]) if fee_status["feeSpecWarning"] else "")),
+                    feeSpecWarning=fee_status["feeSpecWarning"] or None,
                     ladderEvidence=json.dumps(comp.get("ladder"), separators=(",", ":")) if comp.get("ladder") else "Legacy single-level only",
                     allocations=json.dumps(sized.get("allocations"), separators=(",", ":")) if sized.get("allocations") else None,
                     coverageWarning=comp.get("coverageWarning", "Legacy scan coverage unavailable."),
