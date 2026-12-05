@@ -32,6 +32,8 @@ class NotificationTests(unittest.TestCase):
             "ARB_WATCHDOG_WEBHOOK_URL": self.destination,
             "ARB_WATCHDOG_HEALTH_URL": "https://scanner.invalid/api/healthz",
             "ARB_WATCHDOG_STATE_FILE": str(self.state),
+            "ARB_WATCHDOG_HEARTBEAT_ENABLED": "false",
+            "ARB_WATCHDOG_HEARTBEAT_URL": "https://deadman.invalid/check-in/private-token",
         })
         env.start()
         self.addCleanup(env.stop)
@@ -202,6 +204,64 @@ class NotificationTests(unittest.TestCase):
         self.assertEqual(watchdog.check_once(probe=probe, send=self.send), "delivered")
         self.send.assert_called_with(self.destination, alerts.WATCHDOG_MESSAGES["healthy"])
         self.assertFalse(self.database.exists())
+
+    def test_independent_heartbeat_is_sent_on_api_failure_and_recovery(self):
+        probe = Mock(side_effect=[False, True])
+        heartbeat = Mock()
+        with patch.dict(os.environ, {"ARB_WATCHDOG_HEARTBEAT_ENABLED": "true"}):
+            self.assertEqual(watchdog.check_once(probe=probe, send=self.send,
+                                                 heartbeat=heartbeat), "delivered")
+            self.assertEqual(watchdog.check_once(probe=probe, send=self.send,
+                                                 heartbeat=heartbeat), "delivered")
+        heartbeat.assert_has_calls([
+            unittest.mock.call("https://deadman.invalid/check-in/private-token"),
+            unittest.mock.call("https://deadman.invalid/check-in/private-token"),
+        ])
+        self.assertEqual(self.send.call_args_list, [
+            unittest.mock.call(self.destination, alerts.WATCHDOG_MESSAGES["unavailable"]),
+            unittest.mock.call(self.destination, alerts.WATCHDOG_MESSAGES["healthy"]),
+        ])
+        self.assertEqual(watchdog.DEADMAN_MONITOR_MESSAGES, {
+            "missed": "Scanner watchdog warning: independent watchdog check-ins have stopped.",
+            "recovered": "Scanner watchdog recovered: independent watchdog check-ins resumed.",
+        })
+
+    def test_heartbeat_request_is_fixed_and_does_not_forward_api_or_secret_data(self):
+        response = Mock(status=204)
+        response.read.return_value = b"private response"
+        response.__enter__ = Mock(return_value=response)
+        response.__exit__ = Mock(return_value=None)
+        opener = Mock()
+        opener.open.return_value = response
+        with patch.object(watchdog.urllib.request, "build_opener", return_value=opener):
+            watchdog.send_heartbeat("https://deadman.invalid/check-in/private-token")
+        request = opener.open.call_args.args[0]
+        self.assertEqual(request.full_url, "https://deadman.invalid/check-in/private-token")
+        self.assertEqual(request.method, "GET")
+        self.assertIsNone(request.data)
+        self.assertEqual(opener.open.call_args.kwargs["timeout"], 10)
+        self.assertEqual(response.read.call_args.args, (1025,))
+        self.assertIsNone(alerts.NoRedirect().redirect_request(
+            None, None, 302, "", {}, "https://other.invalid"))
+
+    def test_heartbeat_failure_logs_no_private_details_and_does_not_change_api_message(self):
+        output = io.StringIO()
+        with patch.dict(os.environ, {"ARB_WATCHDOG_HEARTBEAT_ENABLED": "true"}):
+            with contextlib.redirect_stderr(output), contextlib.redirect_stdout(output):
+                with self.assertRaises(KeyboardInterrupt):
+                    alerts.run_loop(
+                        lambda: watchdog.check_once(
+                            probe=Mock(return_value=False), send=self.send,
+                            heartbeat=Mock(side_effect=RuntimeError(
+                                "private-token object-name observation"))),
+                        sleep=Mock(side_effect=[None, KeyboardInterrupt]),
+                    )
+        self.assertNotIn("private-token", output.getvalue())
+        self.assertNotIn("object-name", output.getvalue())
+        self.assertNotIn("observation", output.getvalue())
+        self.assertIn("check failed", output.getvalue())
+        self.send.assert_called_once_with(
+            self.destination, alerts.WATCHDOG_MESSAGES["unavailable"])
 
     def test_watchdog_only_probes_exact_public_liveness(self):
         for url in ("https://scanner.invalid/api/scanner/dashboard",

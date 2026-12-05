@@ -108,13 +108,48 @@ opt-in. API recovery explicitly **does not** claim backup recovery. This detects
 API availability, not an upload worker hang; backup staleness is detected by the
 API's metadata worker while the API is running.
 
+### Detect when the independent watchdog itself goes silent
+
+The API outage webhook above cannot report that the independent watchdog or its
+scheduler has stopped. To detect that separate failure, the watchdog can check in
+to an independently operated dead-man monitoring service after each completed
+API check. This check-in is sent even when the API probe fails: an API outage uses
+the API alert destination, while a missing check-in means the watchdog or its
+scheduler stopped making progress. The watchdog does not send API status, backup
+health, observations, object names, timestamps, or credentials to the check-in
+service.
+
+This is a separate, opt-in destination. It must be approved independently from
+the API outage webhook. Configure the dead-man service to alert a separately
+approved recipient after three consecutive missed one-minute check-ins and to
+send a recovery notification when check-ins resume. Use these fixed messages in
+that service:
+
+- Missed: `Scanner watchdog warning: independent watchdog check-ins have stopped.`
+- Recovered: `Scanner watchdog recovered: independent watchdog check-ins resumed.`
+
+On the independent watchdog host, configure:
+
+| Setting | Value |
+| --- | --- |
+| `ARB_WATCHDOG_HEARTBEAT_ENABLED` | `true` (only this exact value opts in) |
+| `ARB_WATCHDOG_HEARTBEAT_URL` | The dead-man service's approved HTTPS check-in URL, stored as a secret |
+
+The heartbeat uses an HTTPS GET with a 10-second timeout, refuses redirects,
+discards a bounded response, and sends no request body. Keep this URL separate
+from `ARB_WATCHDOG_WEBHOOK_URL`; do not reuse an API-alert, backup-alert, or
+observation webhook. When disabled or unset, no heartbeat endpoint is contacted.
+No monitor, recipient, or outbound destination is provisioned by this change.
+
 ### Commissioning after destination approval
 
-1. Confirm the webhook recipient and review the fixed message text.
+1. Confirm each webhook/check-in recipient and review its fixed message text.
 2. Verify normal backup health on the API host without requesting odds.
 3. On the independent host, run the watchdog once and confirm healthy startup is
-   silent. Use a controlled unreachable test endpoint in an offline drill to
-   check timeout handling before a supervised real outage drill.
+   silent. Use a controlled dead-man check-in endpoint to confirm check-ins arrive;
+   separately pause the scheduler in a controlled drill and verify the missed and
+   recovered messages at the monitoring service. Use a controlled unreachable API
+   endpoint to verify the API outage message remains distinct.
 4. In an approved maintenance window, stop the API and confirm a single outage
    notification, then restart it and confirm one recovery notification. Repeated
    checks and a watchdog restart must not repeat the same delivered incident.
