@@ -475,6 +475,58 @@ the hold. Duplicate request IDs remain idempotent. There are no local
 cooldown/daily scan-count limits after the hold; monthly spending, saved-balance
 and recovery safeguards remain shared by dashboard and CLI scans.
 
+### Restore and rehearsal capacity
+
+Use the local synthetic benchmark to estimate capacity before rehearsing a
+large history. It creates private temporary databases, invokes the same
+`inventory`, `restore`, and full expected-state comparison used by recovery,
+and prints only synthetic row counts and resource measurements:
+
+```sh
+python -m scripts.recovery_capacity --rows 10000 50000 100000 \
+  --check-space-failure
+```
+
+Observed on Python 3.13.11 / SQLite 3.51.1 in the development container. Each
+row had a synthetic 696-byte observation payload; the 25-table schema was
+otherwise empty. These figures are measurements, not performance guarantees:
+storage speed, free memory, SQLite build, and the mix of history tables change
+results.
+
+| Synthetic observations | Snapshot size | Inventory | Restore | Full expected-state comparison | Peak process memory | Peak isolated files |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 10,000 | 8.4 MiB | 0.08 s | 0.20 s | 0.17 s | 43.4 MiB | 25.3 MiB |
+| 50,000 | 41.4 MiB | 0.36 s | 1.04 s | 0.99 s | 78.4 MiB | 124.2 MiB |
+| 100,000 | 82.6 MiB | 0.73 s | 2.08 s | 1.75 s | 122.7 MiB | 247.9 MiB |
+
+The isolated-files figure includes the generated source database, its snapshot,
+and the restored copy. At 100,000 rows that was 2.86 times the snapshot size;
+the generated source is an extra copy not needed by a selected-copy rehearsal.
+For rehearsal, keep at least **three times the snapshot size free** on the
+temporary filesystem as a practical margin for the downloaded snapshot,
+staging, SQLite sidecars, and filesystem variation. Check the filesystem that
+actually contains the temporary directory; a different filesystem may have a
+different quota.
+
+Restoring over an existing store also writes a verified rescue snapshot before
+replacement. In addition to the already-present source snapshot and store,
+reserve at least **one incoming-snapshot size plus one current-store size** of
+free space for the staged restore and rescue copy, with additional margin for
+SQLite sidecars. If the old store cannot be copied and verified, restore stops
+without replacing it.
+
+The full expected-state comparison copies the snapshot into an in-memory
+SQLite database and reads every table. Its memory use grows with history size.
+The 100,000-row case used 122.7 MiB peak process memory; benchmark the largest
+expected history on the target class of machine before planning substantially
+larger restores.
+
+The constrained check uses a 2.8 MiB synthetic snapshot and a 512 KiB
+per-file limit. It confirmed restore fails, leaves the destination absent, and
+removes the staged database and SQLite sidecars. It uses no live store or
+remote generation. Large synthetic databases are created only in temporary
+directories and removed when the command exits.
+
 ## Offline recovery drill
 
 ```sh
@@ -487,4 +539,6 @@ They cover full recovery, limits across restarts, stale snapshots, WAL-backed
 live backups, ID continuity/idempotency, interrupted jobs, corrupt/missing
 tables, changed contents, unsupported versions, active-store refusal, rescue
 snapshots, explicit initialization, legacy migration and failed publication.
-No real store, API credits, Discord messages, or deployment is involved.
+The restore capacity test also forces a local file-size limit and checks for
+leftover staging files. No real store, API credits, Discord messages, remote
+generation, or deployment is involved.

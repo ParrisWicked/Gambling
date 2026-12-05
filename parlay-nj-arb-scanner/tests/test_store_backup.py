@@ -284,6 +284,58 @@ class RecoveryTests(unittest.TestCase):
         self.assertFalse(self.snapshot.exists())
         self.assertFalse(list(self.root.glob(".scanner-snapshot-*")))
 
+    def test_restore_file_size_limit_leaves_no_target_or_staged_sidecars(self):
+        script = r'''
+import json, resource, signal, sqlite3, sys
+from pathlib import Path
+from src.arb_alert_bot import init_db
+from src.store_backup import backup, restore
+
+root = Path(sys.argv[1])
+source, snapshot, target = (root / "limited-source.db",
+                            root / "limited-snapshot.db",
+                            root / "limited-target.db")
+conn = init_db(str(source))
+conn.executemany(
+    """INSERT INTO observations
+       (fingerprint,sport,matchup,market_label,start_time,observed_at,payload)
+       VALUES (?,?,?,?,?,?,?)""",
+    [(f"synthetic-{i}", "synthetic", "Synthetic event", "Synthetic market",
+      "2030-01-01", "2030-01-01", "x" * 700) for i in range(1200)],
+)
+conn.commit()
+conn.close()
+backup(source, snapshot)
+limit = 256 * 1024
+assert snapshot.stat().st_size > limit
+signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+resource.setrlimit(resource.RLIMIT_FSIZE, (limit, limit))
+try:
+    restore(target, snapshot, offline=True, accept_snapshot_history=True)
+except (OSError, sqlite3.Error):
+    failed = True
+else:
+    failed = False
+leftovers = list(root.glob(".scanner-snapshot-*"))
+print(json.dumps({
+    "restoreFailed": failed,
+    "targetAbsent": not target.exists(),
+    "stagedFilesRemoved": not leftovers,
+}))
+'''
+        result = subprocess.run(
+            [sys.executable, "-c", script, str(self.root)],
+            cwd=Path(__file__).resolve().parents[1],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), {
+            "restoreFailed": True,
+            "targetAbsent": True,
+            "stagedFilesRemoved": True,
+        })
+
     def test_kalshi_version_three_migration_preserves_history_and_attempts(self):
         conn = sqlite3.connect(self.database)
         conn.execute("UPDATE schema_meta SET value='3' WHERE key='schema_version'")

@@ -228,6 +228,8 @@ def restore(database, source, *, offline=False, accept_snapshot_history=False):
         if snapshot is not None:
             snapshot.close()
         if temporary is not None:
+            for suffix in ("-wal", "-shm", "-journal"):
+                Path(str(temporary) + suffix).unlink(missing_ok=True)
             temporary.unlink(missing_ok=True)
         guard.close()
 
