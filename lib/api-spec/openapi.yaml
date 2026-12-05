@@ -97,6 +97,25 @@ paths:
         "401": { description: Sign-in required }
         "403": { description: Verified owner required }
         "503": { description: Promotion store unavailable }
+  /scanner/promotions/{promotionId}/export:
+    get:
+      operationId: exportPromotionAuditPacket
+      summary: Download an owner-only historical promotion audit packet
+      parameters:
+        - in: path
+          name: promotionId
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Spreadsheet-safe CSV with original terms, review history, and historical calculations
+          content:
+            text/csv:
+              schema: { type: string }
+        "401": { description: Sign-in required }
+        "403": { description: Verified owner required }
+        "404": { description: Promotion not found for this owner }
+        "503": { description: Promotion store unavailable }
   /scanner/promotions/{promotionId}/extract:
     post:
       operationId: extractPromotion

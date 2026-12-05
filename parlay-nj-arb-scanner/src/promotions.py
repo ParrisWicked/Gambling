@@ -597,15 +597,83 @@ def calculate_promotion(conn, owner, promotion_id, expected_version, inputs):
         "sportsbookOddsAmerican", "comparisonId", "ledgerAccountId", "capitalBudgetCents",
     }:
         raise PromotionError("Calculation inputs contain unsupported fields.")
-    result = _calculate_bonus_bet(conn, record["payload"], inputs)
-    calculation_id, now = str(uuid.uuid4()), _now()
-    conn.execute(
-        """INSERT INTO promotion_calculations
-           (id,promotion_id,version,inputs,result,calculated_at) VALUES (?,?,?,?,?,?)""",
-        (calculation_id, promotion_id, expected_version, _json(inputs), _json(result), now),
-    )
-    conn.commit()
+    conn.execute("BEGIN")
+    try:
+        result = _calculate_bonus_bet(conn, record["payload"], inputs)
+        comparison_id = inputs.get("comparisonId")
+        if isinstance(comparison_id, int) and not isinstance(comparison_id, bool) and comparison_id > 0:
+            comparison_row = conn.execute(
+                "SELECT payload FROM hedge_comparisons WHERE id=?", (comparison_id,)
+            ).fetchone()
+            if comparison_row:
+                comparison = _loads(comparison_row[0])
+                from .settlement_review import list_review_history, read_review
+                result["marketAssumptions"] = {
+                    "comparisonId": comparison_id,
+                    "marketSnapshot": comparison,
+                    "settlementReview": read_review(conn, comparison_id, comparison),
+                    "settlementReviewHistory": list_review_history(conn, comparison_id, comparison),
+                }
+        calculation_id, now = str(uuid.uuid4()), _now()
+        conn.execute(
+            """INSERT INTO promotion_calculations
+               (id,promotion_id,version,inputs,result,calculated_at) VALUES (?,?,?,?,?,?)""",
+            (calculation_id, promotion_id, expected_version, _json(inputs), _json(result), now),
+        )
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
     return _row(conn, promotion_id, owner)
+
+
+def export_promotion(conn, owner, promotion_id):
+    """Build a read-only, owner-scoped packet with all saved review/calculation history."""
+    owner = _owner(owner)
+    record = _row(conn, promotion_id, owner)
+    reviews = [
+        {
+            "id": row[0], "version": row[1], "decision": row[2],
+            "payload": _loads(row[3]), "reviewer": row[4], "reviewedAt": row[5],
+        }
+        for row in conn.execute(
+            """SELECT id,version,decision,payload,reviewer,reviewed_at
+               FROM promotion_reviews WHERE promotion_id=?
+               ORDER BY version,reviewed_at,id""",
+            (promotion_id,),
+        )
+    ]
+    calculations = [
+        {
+            "id": row[0], "version": row[1], "inputs": _loads(row[2]),
+            "result": _loads(row[3]), "calculatedAt": row[4],
+        }
+        for row in conn.execute(
+            """SELECT id,version,inputs,result,calculated_at
+               FROM promotion_calculations WHERE promotion_id=?
+               ORDER BY version,calculated_at,id""",
+            (promotion_id,),
+        )
+    ]
+    return {
+        "packetType": "promotion_audit_packet",
+        "packetVersion": 1,
+        "generatedAt": _now(),
+        "estimateClassification": "historical estimate only",
+        "quoteClassification": "not a live quote",
+        "textEncodingNote": "Formula-like text cells are prefixed with an apostrophe for spreadsheet safety.",
+        "promotion": {
+            "id": record["id"],
+            "version": record["version"],
+            "status": record["status"],
+            "sourceText": record["sourceText"],
+            "payload": record["payload"],
+            "createdAt": record["createdAt"],
+            "updatedAt": record["updatedAt"],
+        },
+        "reviews": reviews,
+        "calculations": calculations,
+    }
 
 
 def reserve_gemini(conn, estimated_tokens):
@@ -636,7 +704,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Owner-reviewed promotion store and estimates.")
     parser.add_argument("action", choices=(
         "list", "create", "save", "begin-extraction", "finish-extraction",
-        "review", "calculate", "reserve-gemini", "settle-gemini",
+        "review", "calculate", "export", "reserve-gemini", "settle-gemini",
     ))
     parser.add_argument("--db")
     parser.add_argument("--owner")
@@ -673,6 +741,9 @@ def main(argv=None):
             elif args.action == "calculate":
                 result = calculate_promotion(conn, args.owner, args.promotion_id, args.version,
                                              data["inputs"])
+            elif args.action == "export":
+                conn.execute("PRAGMA query_only=ON")
+                result = export_promotion(conn, args.owner, args.promotion_id)
             elif args.action == "reserve-gemini":
                 result = reserve_gemini(conn, args.estimated_tokens)
             else:

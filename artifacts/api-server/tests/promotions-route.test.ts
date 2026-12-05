@@ -42,6 +42,8 @@ test("promotion routes are owner-only and missing Gemini configuration spends no
   assert.ok(address && typeof address !== "string");
   const base = `http://127.0.0.1:${address.port}`;
   const getPromotions = () => fetch(`${base}/api/scanner/promotions`);
+  const exportPromotion = (id: string) =>
+    fetch(`${base}/api/scanner/promotions/${id}/export`);
   const post = (id: string, headers: Record<string, string>, body: unknown) =>
     fetch(`${base}/api/scanner/promotions/${id}/extract`, {
       method: "POST",
@@ -51,18 +53,47 @@ test("promotion routes are owner-only and missing Gemini configuration spends no
 
   try {
     assert.equal((await getPromotions()).status, 401);
+    assert.equal((await exportPromotion("untrusted-id")).status, 401);
     principal = { subject: "other-user", mayScan: false };
     assert.equal((await getPromotions()).status, 403);
+    assert.equal((await exportPromotion("untrusted-id")).status, 403);
 
     principal = { subject: "promotion-owner", mayScan: true };
+    const sourceText = '=HYPERLINK("https://example.invalid","synthetic terms")';
     const created = await fetch(`${base}/api/scanner/promotions`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ sourceText: "Synthetic public offer terms." }),
+      body: JSON.stringify({ sourceText }),
     });
     assert.equal(created.status, 201);
     const promotion = await created.json() as { id: string; version: number };
     assert.ok(promotion.id);
+
+    principal = { subject: "different-owner", mayScan: true };
+    assert.equal((await exportPromotion(promotion.id)).status, 404);
+    principal = { subject: "promotion-owner", mayScan: true };
+    const entriesBefore = spawnSync("python", ["-c", `
+import sqlite3, sys
+c = sqlite3.connect(sys.argv[1])
+print(c.execute("SELECT COUNT(*) FROM ledger_entries").fetchone()[0])
+`, database], { encoding: "utf8" });
+    assert.equal(entriesBefore.status, 0, entriesBefore.stderr);
+    const exported = await exportPromotion(promotion.id);
+    assert.equal(exported.status, 200);
+    assert.match(exported.headers.get("content-type") ?? "", /text\/csv/i);
+    assert.match(exported.headers.get("content-disposition") ?? "", /attachment; filename="promotion-audit-/);
+    const csv = await exported.text();
+    assert.match(csv, /promotion_audit_packet/);
+    assert.match(csv, /"'=HYPERLINK/);
+    assert.match(csv, /historical estimate only/);
+    assert.match(csv, /not a live quote/);
+    const entriesAfter = spawnSync("python", ["-c", `
+import sqlite3, sys
+c = sqlite3.connect(sys.argv[1])
+print(c.execute("SELECT COUNT(*) FROM ledger_entries").fetchone()[0])
+`, database], { encoding: "utf8" });
+    assert.equal(entriesAfter.status, 0, entriesAfter.stderr);
+    assert.equal(entriesAfter.stdout.trim(), entriesBefore.stdout.trim());
 
     const body = {
       version: promotion.version, requestId: "45fd4091-ab83-4c02-bb3d-4d4a9bff69cc",

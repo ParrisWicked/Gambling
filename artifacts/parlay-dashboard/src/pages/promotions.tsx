@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Archive, BadgeCheck, Brain, Check, CircleDollarSign, FileText, Loader2, Save, ShieldAlert, X } from "lucide-react";
+import { AlertTriangle, Archive, BadgeCheck, Brain, Check, CircleDollarSign, Download, FileText, Loader2, Save, ShieldAlert, X } from "lucide-react";
 import type { HedgeComparison, LedgerAccount, PromotionCollection, PromotionPayload, PromotionRecord } from "@workspace/api-client-react";
 import { PageHead } from "@/components/shell";
 import { useLedger } from "@/lib/ledger";
@@ -315,6 +315,35 @@ export default function PromotionsPage() {
     }
   }
 
+  async function exportAuditPacket() {
+    if (!selected) return;
+    setNotice("");
+    setBusy(true);
+    try {
+      const response = await fetch(`${API}/${selected.id}/export`, {
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({})) as ErrorShape;
+        throw new Error(body.error ?? `Request failed (${response.status}).`);
+      }
+      const downloadUrl = URL.createObjectURL(await response.blob());
+      const link = document.createElement("a");
+      link.href = downloadUrl;
+      link.download = `promotion-audit-${selected.id}.csv`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 0);
+      setNotice("Historical promotion audit packet downloaded. It contains no live quote or ledger entry.");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Could not export this promotion.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function setField(key: FieldKey, raw: string) {
     setPayload((current) => {
       if (key === "amountCents" || key === "qualifyingDepositCents" ||
@@ -511,6 +540,10 @@ export default function PromotionsPage() {
                   <button disabled={busy || editing || selected.status === "archived"}
                     onClick={() => void review("archive")} className="inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm">
                     <Archive className="h-4 w-4" /> Archive
+                  </button>
+                  <button disabled={busy} onClick={() => void exportAuditPacket()}
+                    className="inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm">
+                    <Download className="h-4 w-4" /> Download audit packet
                   </button>
                 </div>
                 {missingEvidence.length > 0 && <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">

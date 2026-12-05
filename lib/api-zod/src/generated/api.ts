@@ -717,6 +717,16 @@ export const UpdatePromotionResponse = zod.object({
 
 
 /**
+ * @summary Download an owner-only historical promotion audit packet
+ */
+export const ExportPromotionAuditPacketParams = zod.object({
+  "promotionId": zod.uuid()
+})
+
+export const ExportPromotionAuditPacketResponse = zod.unknown()
+
+
+/**
  * @summary Deliberately reserve shared Gemini usage and extract saved terms
  */
 export const ExtractPromotionParams = zod.object({

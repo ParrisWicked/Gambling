@@ -547,6 +547,107 @@ export const useUpdatePromotion = <TError = ErrorType<void>,
       return useMutation(getUpdatePromotionMutationOptions(options), queryClient);
     }
 
+export const getExportPromotionAuditPacketUrl = (promotionId: string,) => {
+
+
+
+
+  return `/api/scanner/promotions/${promotionId}/export`
+}
+
+/**
+ * @summary Download an owner-only historical promotion audit packet
+ */
+export const exportPromotionAuditPacket = async (promotionId: string, options?: Parameters<typeof customFetch>[1]): Promise<string> => {
+
+  return customFetch<string>(getExportPromotionAuditPacketUrl(promotionId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getExportPromotionAuditPacketQueryKey = (promotionId: string,) => {
+    return [
+    `/api/scanner/promotions/${promotionId}/export`
+    ] as const;
+    }
+
+
+export const getExportPromotionAuditPacketQueryOptions = <TData = Awaited<ReturnType<typeof exportPromotionAuditPacket>>, TError = ErrorType<void>>(promotionId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportPromotionAuditPacket>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getExportPromotionAuditPacketQueryKey(promotionId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof exportPromotionAuditPacket>>> = ({ signal }) => exportPromotionAuditPacket(promotionId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: promotionId !== null && promotionId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof exportPromotionAuditPacket>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ExportPromotionAuditPacketQueryResult = NonNullable<Awaited<ReturnType<typeof exportPromotionAuditPacket>>>
+export type ExportPromotionAuditPacketQueryError = ErrorType<void>
+
+
+export function useExportPromotionAuditPacket<TData = Awaited<ReturnType<typeof exportPromotionAuditPacket>>, TError = ErrorType<void>>(
+ promotionId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportPromotionAuditPacket>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof exportPromotionAuditPacket>>,
+          TError,
+          Awaited<ReturnType<typeof exportPromotionAuditPacket>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useExportPromotionAuditPacket<TData = Awaited<ReturnType<typeof exportPromotionAuditPacket>>, TError = ErrorType<void>>(
+ promotionId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportPromotionAuditPacket>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof exportPromotionAuditPacket>>,
+          TError,
+          Awaited<ReturnType<typeof exportPromotionAuditPacket>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useExportPromotionAuditPacket<TData = Awaited<ReturnType<typeof exportPromotionAuditPacket>>, TError = ErrorType<void>>(
+ promotionId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportPromotionAuditPacket>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Download an owner-only historical promotion audit packet
+ */
+
+export function useExportPromotionAuditPacket<TData = Awaited<ReturnType<typeof exportPromotionAuditPacket>>, TError = ErrorType<void>>(
+ promotionId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportPromotionAuditPacket>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getExportPromotionAuditPacketQueryOptions(promotionId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
 export const getExtractPromotionUrl = (promotionId: string,) => {
 
 

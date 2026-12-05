@@ -18,6 +18,7 @@ from src.promotions import (
     begin_extraction,
     calculate_promotion,
     create_promotion,
+    export_promotion,
     finish_extraction,
     review_promotion,
     save_promotion,
@@ -281,6 +282,61 @@ class PromotionsTests(unittest.TestCase):
                 "sportsbookOddsAmerican": 100, "comparisonId": comparison_id,
                 "ledgerAccountId": account_id,
             })
+
+    def test_audit_export_includes_source_review_versions_and_historical_market_calculation(self):
+        record = self.approved_bonus()
+        comparison_id, account_id = self.reviewed_market_and_account()
+        calculated = calculate_promotion(
+            self.conn, self.owner, record["id"], record["version"], {
+                "sportsbookOddsAmerican": 100, "comparisonId": comparison_id,
+                "ledgerAccountId": account_id, "capitalBudgetCents": 500,
+            },
+        )
+        edited_payload = dict(calculated["payload"])
+        edited_payload["amountCents"] = 1200
+        edited_payload["evidence"] = dict(edited_payload["evidence"])
+        quote = "$10.00 bonus amount"
+        edited_payload["evidence"]["amountCents"] = {
+            "quote": quote, "start": self.source.index(quote),
+            "end": self.source.index(quote) + len(quote),
+        }
+        edited = save_promotion(
+            self.conn, self.owner, record["id"], record["version"],
+            self.source, edited_payload,
+        )
+        reviewed = review_promotion(
+            self.conn, self.owner, edited["id"], edited["version"], "reject", self.owner,
+        )
+        entries_before = self.conn.execute("SELECT COUNT(*) FROM ledger_entries").fetchone()[0]
+
+        packet = export_promotion(self.conn, self.owner, record["id"])
+
+        self.assertEqual(packet["promotion"]["sourceText"], self.source)
+        self.assertEqual(packet["estimateClassification"], "historical estimate only")
+        self.assertEqual(packet["quoteClassification"], "not a live quote")
+        self.assertEqual(
+            [(review["version"], review["decision"]) for review in packet["reviews"]],
+            [(record["version"], "approve"), (reviewed["version"], "reject")],
+        )
+        self.assertEqual(len(packet["calculations"]), 1)
+        calculation = packet["calculations"][0]
+        self.assertEqual(calculation["version"], record["version"])
+        self.assertEqual(calculation["inputs"]["comparisonId"], comparison_id)
+        self.assertTrue(calculation["result"]["supported"])
+        self.assertEqual(
+            calculation["result"]["marketAssumptions"]["marketSnapshot"]["matchup"],
+            "Synthetic Away @ Synthetic Home",
+        )
+        self.assertEqual(
+            calculation["result"]["marketAssumptions"]["settlementReview"]["status"],
+            "owner_rules_reviewed",
+        )
+        self.assertEqual(
+            self.conn.execute("SELECT COUNT(*) FROM ledger_entries").fetchone()[0],
+            entries_before,
+        )
+        with self.assertRaisesRegex(PromotionError, "not found"):
+            export_promotion(self.conn, "different-owner", record["id"])
 
     def test_returned_bonus_stake_uses_full_payout_and_saved_depth(self):
         record = self.approved_bonus("returned_as_cash")

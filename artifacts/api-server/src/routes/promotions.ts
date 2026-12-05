@@ -15,6 +15,7 @@ import {
 import { requireScannerAccess } from "../middlewares/scanner-access";
 import { getClerkProxyHost } from "../middlewares/clerkProxyMiddleware";
 import { PromotionBridgeError, promotionsBridge } from "../lib/promotions-bridge";
+import { buildPromotionAuditCsv } from "../lib/promotion-audit-export";
 import {
   extractPromotionTerms,
   geminiPromotionsConfigured,
@@ -40,6 +41,24 @@ router.get("/scanner/promotions", requireScannerAccess, async (req, res): Promis
     const failure = bridgeError(error);
     req.log.error("Unable to read owner promotion drafts");
     res.status(failure.status).json({ error: failure.message });
+  }
+});
+
+router.get("/scanner/promotions/:promotionId/export", requireScannerAccess, async (req, res): Promise<void> => {
+  try {
+    const packet = await promotionsBridge("export", {
+      owner: OWNER(res), promotionId: PROMOTION_ID(req),
+    });
+    const csv = buildPromotionAuditCsv(packet as Parameters<typeof buildPromotionAuditCsv>[0]);
+    const id = PROMOTION_ID(req).replace(/[^a-zA-Z0-9-]/g, "-");
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="promotion-audit-${id}.csv"`);
+    res.setHeader("Cache-Control", "private, no-store");
+    res.send(csv);
+  } catch (error) {
+    const failure = bridgeError(error);
+    const status = failure.message === "Promotion draft was not found." ? 404 : failure.status;
+    res.status(status).json({ error: failure.message });
   }
 });
 
