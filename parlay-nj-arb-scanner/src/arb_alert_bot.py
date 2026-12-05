@@ -339,6 +339,12 @@ def init_db(db_path: str, *, allow_create: bool = True) -> sqlite3.Connection:
             else:
                 from promotion_schema import migrate_tables
             migrate_tables(conn)
+        if current_version < 11:
+            if __package__:
+                from .settlement_schema import migrate_review_history
+            else:
+                from settlement_schema import migrate_review_history
+            migrate_review_history(conn)
         conn.execute(
             """
             INSERT INTO schema_meta (key, value)

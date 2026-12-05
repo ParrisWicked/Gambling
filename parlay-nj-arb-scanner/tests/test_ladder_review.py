@@ -16,7 +16,7 @@ from src.cross_platform_data import read_cross_platform, calculate_saved, quote_
 from src.kalshi import buy_ladder, KalshiClient, BOOK_DEPTH, strict_time
 from src.kalshi_scan import scan_sport
 from src.ladder_math import consume, hedge_ladder, optimize_ladder
-from src.settlement_review import FIELDS, save_review, evidence_version
+from src.settlement_review import FIELDS, list_review_history, save_review, evidence_version
 from src.store_backup import backup, restore
 from test_kalshi import NOW, SPORT, FakeKalshi, fixture_event
 
@@ -133,11 +133,21 @@ class ReviewPersistenceTests(unittest.TestCase):
         data = self.data(comp)
         review = save_review(self.path, data, "offline-owner", NOW)
         self.assertTrue(review["approved"])
+        history = list_review_history(self.conn, comp["id"])
+        self.assertEqual(len(history), 1)
+        self.assertEqual(history[0]["event"], "saved")
+        self.assertEqual(history[0]["review"]["reviewer"], "offline-owner")
         current = next(c for c in read_cross_platform(self.conn, NOW)["comparisons"] if c["id"] == comp["id"])
         self.assertTrue(current["review"]["approved"])
         self.assertTrue(any(s["net"] < 0 for s in current["riskAudit"]))
         data["evidence"]["push"] = "Changed push evidence; owner must reapprove."
         self.assertFalse(save_review(self.path, data, "offline-owner", NOW)["approved"])
+        history = list_review_history(self.conn, comp["id"])
+        self.assertEqual([r["event"] for r in history],
+                         ["saved", "approval_invalidated", "saved"])
+        self.assertEqual(history[1]["reason"], "review_evidence_changed")
+        self.assertTrue(history[1]["review"]["approved"])
+        self.assertFalse(history[2]["review"]["approved"])
         self.assertTrue(save_review(self.path, data, "offline-owner", NOW)["approved"])
         data["compatible"] = False
         self.assertEqual(save_review(self.path, data, "offline-owner", NOW)["status"], "incompatible")
@@ -158,6 +168,16 @@ class ReviewPersistenceTests(unittest.TestCase):
         self.conn.commit()
         current = next(c for c in read_cross_platform(self.conn, NOW)["comparisons"] if c["id"] == comp["id"])
         self.assertFalse(current["review"]["approved"])
+        self.assertEqual(list_review_history(self.conn, comp["id"])[0]["reason"],
+                         "source_evidence_changed")
+        changed = self.data(current)
+        pending = save_review(self.path, changed, "offline-owner", NOW)
+        self.assertFalse(pending["approved"])
+        history = list_review_history(self.conn, comp["id"])
+        self.assertEqual(history[-2]["event"], "approval_invalidated")
+        self.assertEqual(history[-2]["reason"], "source_evidence_changed")
+        self.assertEqual(history[-2]["evidenceVersion"], comp["evidenceVersion"])
+        self.assertEqual(history[-2]["invalidatedByEvidenceVersion"], current["evidenceVersion"])
         for missing in FIELDS:
             data = self.data(current)
             del data["evidence"][missing]
@@ -218,7 +238,60 @@ class ReviewPersistenceTests(unittest.TestCase):
         restored = sqlite3.connect(target)
         try:
             self.assertEqual(restored.execute("SELECT count(*) FROM settlement_reviews").fetchone()[0], 0)
+            self.assertEqual(restored.execute(
+                "SELECT count(*) FROM settlement_review_revisions"
+            ).fetchone()[0], 0)
             self.assertEqual(restored.execute("SELECT count(*) FROM hedge_comparisons").fetchone()[0], 2)
+        finally:
+            restored.close()
+
+    def test_backup_from_previous_schema_migrates_current_review_into_history(self):
+        comp = self.scan()
+        saved = save_review(self.path, self.data(comp), "offline-owner", NOW)
+        self.conn.execute("DROP TABLE settlement_review_revisions")
+        self.conn.execute("UPDATE schema_meta SET value='10' WHERE key='schema_version'")
+        self.conn.commit()
+        self.conn.close()
+        source = os.path.join(self.temp.name, "previous-schema.db")
+        target = os.path.join(self.temp.name, "migrated-history.db")
+        backup(self.path, source)
+        restore(target, source, offline=True, accept_snapshot_history=True)
+        restored = init_db(target, allow_create=False)
+        try:
+            history = list_review_history(restored, comp["id"])
+            self.assertEqual(len(history), 1)
+            self.assertEqual(history[0]["event"], "legacy_snapshot")
+            self.assertEqual(history[0]["review"], saved)
+            self.assertEqual(history[0]["reviewer"], "offline-owner")
+        finally:
+            restored.close()
+
+    def test_review_history_is_append_only_and_survives_backup_restore(self):
+        comp = self.scan()
+        data = self.data(comp)
+        save_review(self.path, data, "offline-owner", NOW)
+        data["evidence"]["push"] = "New push evidence."
+        save_review(self.path, data, "offline-owner", NOW)
+        expected = list_review_history(self.conn, comp["id"])
+        self.assertEqual(len(expected), 3)
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.conn.execute(
+                "UPDATE settlement_review_revisions SET reviewer='forged' WHERE id=?",
+                (expected[0]["id"],),
+            )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.conn.execute(
+                "DELETE FROM settlement_review_revisions WHERE id=?",
+                (expected[0]["id"],),
+            )
+        self.conn.rollback()
+        snapshot = os.path.join(self.temp.name, "history-backup.db")
+        target = os.path.join(self.temp.name, "history-restored.db")
+        backup(self.path, snapshot)
+        restore(target, snapshot, offline=True, accept_snapshot_history=True)
+        restored = init_db(target, allow_create=False)
+        try:
+            self.assertEqual(list_review_history(restored, comp["id"]), expected)
         finally:
             restored.close()
 

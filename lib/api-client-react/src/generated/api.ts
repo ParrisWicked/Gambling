@@ -49,6 +49,7 @@ import type {
   ScannerDashboard,
   ScannerError,
   SettlementReview,
+  SettlementReviewHistory,
   SettlementReviewInput
 } from './api.schemas';
 
@@ -1433,6 +1434,107 @@ export const useSaveSettlementReview = <TError = ErrorType<void>,
       > => {
       return useMutation(getSaveSettlementReviewMutationOptions(options), queryClient);
     }
+
+export const getGetSettlementReviewHistoryUrl = (comparisonId: number,) => {
+
+
+
+
+  return `/api/scanner/hedges/${comparisonId}/review-history`
+}
+
+/**
+ * @summary Read private append-only settlement review history
+ */
+export const getSettlementReviewHistory = async (comparisonId: number, options?: Parameters<typeof customFetch>[1]): Promise<SettlementReviewHistory> => {
+
+  return customFetch<SettlementReviewHistory>(getGetSettlementReviewHistoryUrl(comparisonId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetSettlementReviewHistoryQueryKey = (comparisonId: number,) => {
+    return [
+    `/api/scanner/hedges/${comparisonId}/review-history`
+    ] as const;
+    }
+
+
+export const getGetSettlementReviewHistoryQueryOptions = <TData = Awaited<ReturnType<typeof getSettlementReviewHistory>>, TError = ErrorType<void>>(comparisonId: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSettlementReviewHistory>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetSettlementReviewHistoryQueryKey(comparisonId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getSettlementReviewHistory>>> = ({ signal }) => getSettlementReviewHistory(comparisonId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: comparisonId !== null && comparisonId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getSettlementReviewHistory>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetSettlementReviewHistoryQueryResult = NonNullable<Awaited<ReturnType<typeof getSettlementReviewHistory>>>
+export type GetSettlementReviewHistoryQueryError = ErrorType<void>
+
+
+export function useGetSettlementReviewHistory<TData = Awaited<ReturnType<typeof getSettlementReviewHistory>>, TError = ErrorType<void>>(
+ comparisonId: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSettlementReviewHistory>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSettlementReviewHistory>>,
+          TError,
+          Awaited<ReturnType<typeof getSettlementReviewHistory>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetSettlementReviewHistory<TData = Awaited<ReturnType<typeof getSettlementReviewHistory>>, TError = ErrorType<void>>(
+ comparisonId: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSettlementReviewHistory>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSettlementReviewHistory>>,
+          TError,
+          Awaited<ReturnType<typeof getSettlementReviewHistory>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetSettlementReviewHistory<TData = Awaited<ReturnType<typeof getSettlementReviewHistory>>, TError = ErrorType<void>>(
+ comparisonId: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSettlementReviewHistory>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Read private append-only settlement review history
+ */
+
+export function useGetSettlementReviewHistory<TData = Awaited<ReturnType<typeof getSettlementReviewHistory>>, TError = ErrorType<void>>(
+ comparisonId: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSettlementReviewHistory>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetSettlementReviewHistoryQueryOptions(comparisonId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getCalculateScannerHedgeUrl = () => {
 

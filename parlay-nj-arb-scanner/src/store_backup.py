@@ -170,6 +170,9 @@ def restore(database, source, *, offline=False, accept_snapshot_history=False):
             if version < 10 and not legacy_v9:
                 from .promotion_schema import migrate_tables
                 migrate_tables(staged)
+            if version < 11 and not legacy_v9:
+                from .settlement_schema import migrate_review_history
+                migrate_review_history(staged)
             if version < SCHEMA_VERSION and not legacy_v9:
                 staged.execute("UPDATE schema_meta SET value=? WHERE key='schema_version'", (str(SCHEMA_VERSION),))
             hold_until = max(time.time() + RECOVERY_WINDOW, recovery_hold(staged))

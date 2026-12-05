@@ -5,7 +5,7 @@ import { act } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ComparisonSheetRow, HedgeComparison } from "@workspace/api-client-react";
 import { WhatIfPanel } from "../src/components/sheet-what-if";
-import { requests } from "./review-hook-fixture";
+import { requests, setReviewHistoryData } from "./review-hook-fixture";
 
 const fields = ["sportsbookTermsUrl", "sportsbookTerms", "eventOutcomes", "overtime",
   "draw", "push", "void", "cancellation", "postponement"];
@@ -36,6 +36,14 @@ test("row switches isolate unsaved and pending settlement drafts", async () => {
   const container = document.getElementById("root")!;
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   const root = createRoot(container);
+  const earlier = (id: number) => ({
+    id, event: "saved", evidenceVersion: `version-${id}`, recordedAt: "2026-12-03T00:00:00Z",
+    reviewer: "offline-owner", review: comparison(id).review!,
+  });
+  setReviewHistoryData({
+    1: { comparisonId: 1, currentEvidenceVersion: "version-1", history: [earlier(1)] },
+    2: { comparisonId: 2, currentEvidenceVersion: "version-2", history: [earlier(2)] },
+  });
   const render = async (selected: ComparisonSheetRow) => {
     // Deliberately reuse WhatIfPanel too: its nested identity boundary must hold.
     await act(async () => root.render(
@@ -53,6 +61,8 @@ test("row switches isolate unsaved and pending settlement drafts", async () => {
   };
   try {
     await render(row(1));
+    assert.ok(container.querySelector('[data-testid="row-review-revision-1"]'));
+    assert.match(container.textContent ?? "", /Game 1 evidence/);
     await change("push", "Unsaved draft for game A");
     assert.equal(input("push").value, "Unsaved draft for game A");
     await render(row(2));
@@ -85,6 +95,7 @@ test("row switches isolate unsaved and pending settlement drafts", async () => {
     await act(async () => requests[1].resolve(comparison(2).review));
   } finally {
     await act(async () => root.unmount());
+    setReviewHistoryData({});
     client.clear();
     dom.window.close();
   }

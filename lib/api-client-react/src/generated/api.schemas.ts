@@ -630,6 +630,40 @@ export interface SettlementReviewInput {
   approve: boolean;
 }
 
+export type SettlementReviewRevisionEvent = typeof SettlementReviewRevisionEvent[keyof typeof SettlementReviewRevisionEvent];
+
+
+export const SettlementReviewRevisionEvent = {
+  legacy_snapshot: 'legacy_snapshot',
+  saved: 'saved',
+  approval_invalidated: 'approval_invalidated',
+} as const;
+
+export type SettlementReviewRevisionReason = typeof SettlementReviewRevisionReason[keyof typeof SettlementReviewRevisionReason];
+
+
+export const SettlementReviewRevisionReason = {
+  source_evidence_changed: 'source_evidence_changed',
+  review_evidence_changed: 'review_evidence_changed',
+} as const;
+
+export interface SettlementReviewRevision {
+  id: number;
+  event: SettlementReviewRevisionEvent;
+  evidenceVersion: string;
+  recordedAt: string;
+  reviewer: string;
+  review: SettlementReview;
+  reason?: SettlementReviewRevisionReason;
+  invalidatedByEvidenceVersion?: string;
+}
+
+export interface SettlementReviewHistory {
+  comparisonId: number;
+  currentEvidenceVersion: string;
+  history: SettlementReviewRevision[];
+}
+
 export type HedgeCalculationQuoteStatus = typeof HedgeCalculationQuoteStatus[keyof typeof HedgeCalculationQuoteStatus];
 
 

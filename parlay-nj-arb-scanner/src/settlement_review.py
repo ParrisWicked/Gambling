@@ -35,6 +35,54 @@ def read_review(conn, comparison_id, payload):
     return review
 
 
+def list_review_history(conn, comparison_id, current_payload=None):
+    """Read immutable review snapshots; flag approvals no longer valid for current evidence."""
+    comparison = conn.execute(
+        "SELECT payload FROM hedge_comparisons WHERE id=?", (comparison_id,)
+    ).fetchone()
+    if not comparison:
+        raise ValueError("Comparison not found.")
+    current_payload = current_payload or json.loads(comparison[0])
+    current_version = evidence_version(current_payload)
+    table = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='settlement_review_revisions'"
+    ).fetchone()
+    if not table:
+        # Read-only compatibility for a store not yet opened by the additive migration.
+        review = read_review(conn, comparison_id, current_payload)
+        if not review:
+            return []
+        return [{
+            "id": 0, "event": "legacy_snapshot", "evidenceVersion": review["evidenceVersion"],
+            "recordedAt": review["reviewedAt"], "reviewer": review["reviewer"],
+            "review": review,
+        }]
+    rows = conn.execute(
+        """SELECT id,event,evidence_version,recorded_at,reviewer,payload,reason,
+                  invalidated_by_evidence_version
+           FROM settlement_review_revisions
+           WHERE comparison_id=? ORDER BY id""",
+        (comparison_id,),
+    ).fetchall()
+    history = []
+    for row in rows:
+        item = {
+            "id": row[0], "event": row[1], "evidenceVersion": row[2],
+            "recordedAt": row[3], "reviewer": row[4], "review": json.loads(row[5]),
+        }
+        if row[6] is not None:
+            item["reason"] = row[6]
+        if row[7] is not None:
+            item["invalidatedByEvidenceVersion"] = row[7]
+        elif item["review"].get("approved") and row[2] != current_version:
+            # A new source capture can invalidate approval before an owner next saves.
+            # Surface it on read without mutating the audit trail.
+            item["reason"] = "source_evidence_changed"
+            item["invalidatedByEvidenceVersion"] = current_version
+        history.append(item)
+    return history
+
+
 def risk_audit(sizing):
     stake = number(sizing["sportsbookStake"])
     cost, fee = number(sizing["contractCost"]), number(sizing["feeEstimate"])
@@ -94,13 +142,42 @@ def save_review(path, data, reviewer, now=None):
         previous = read_review(conn, data["comparisonId"], payload)
         changed = previous and (previous["evidence"] != evidence or previous["compatible"] != data["compatible"]
                                 or previous["evidenceVersion"] != version)
+        current_row = conn.execute(
+            "SELECT payload FROM settlement_reviews WHERE comparison_id=?",
+            (data["comparisonId"],),
+        ).fetchone()
+        current_review = json.loads(current_row[0]) if current_row else None
+        reviewed_at = (now or datetime.now(timezone.utc)).isoformat()
+        if current_review and current_review.get("approved") and changed:
+            source_changed = current_review.get("evidenceVersion") != version
+            reason = "source_evidence_changed" if source_changed else "review_evidence_changed"
+            conn.execute(
+                """INSERT INTO settlement_review_revisions(
+                       comparison_id,event,evidence_version,recorded_at,reviewer,payload,
+                       reason,invalidated_by_evidence_version
+                   ) VALUES(?,?,?,?,?,?,?,?)""",
+                (
+                    data["comparisonId"], "approval_invalidated",
+                    current_review["evidenceVersion"], reviewed_at, reviewer,
+                    json.dumps(current_review, allow_nan=False), reason, version,
+                ),
+            )
         # A changed checklist must first be saved unapproved, then explicitly approved.
         approved = data["approve"] and data["compatible"] and not changed
         review = {"evidenceVersion": version, "evidence": evidence, "compatible": data["compatible"],
                   "approved": approved, "reviewer": reviewer,
-                  "reviewedAt": (now or datetime.now(timezone.utc)).isoformat(),
+                  "reviewedAt": reviewed_at,
                   "status": "incompatible" if not data["compatible"] else
                             "owner_rules_reviewed" if approved else "candidate"}
+        conn.execute(
+            """INSERT INTO settlement_review_revisions(
+                   comparison_id,event,evidence_version,recorded_at,reviewer,payload
+               ) VALUES(?,?,?,?,?,?)""",
+            (
+                data["comparisonId"], "saved", version, reviewed_at, reviewer,
+                json.dumps(review, allow_nan=False),
+            ),
+        )
         conn.execute("""INSERT INTO settlement_reviews(comparison_id,payload) VALUES(?,?)
                      ON CONFLICT(comparison_id) DO UPDATE SET payload=excluded.payload""",
                      (data["comparisonId"], json.dumps(review, allow_nan=False)))
@@ -113,13 +190,37 @@ def save_review(path, data, reviewer, now=None):
 if __name__ == "__main__":
     import sys
     from .arb_alert_bot import runtime_path
+    from .store import connect_store
+
     parser = argparse.ArgumentParser()
-    parser.add_argument("--reviewer", required=True)
+    parser.add_argument("--reviewer")
+    parser.add_argument("--history-for", type=int)
     args = parser.parse_args()
     try:
+        path = runtime_path("ARB_DB_PATH", "arb_scanner.db")
+        if args.history_for is not None:
+            conn = connect_store(path, readonly=True)
+            try:
+                conn.execute("PRAGMA query_only=ON")
+                comparison = conn.execute(
+                    "SELECT payload FROM hedge_comparisons WHERE id=?",
+                    (args.history_for,),
+                ).fetchone()
+                if not comparison:
+                    raise ValueError("Comparison not found.")
+                payload = json.loads(comparison[0])
+                print(json.dumps({
+                    "comparisonId": args.history_for,
+                    "currentEvidenceVersion": evidence_version(payload),
+                    "history": list_review_history(conn, args.history_for, payload),
+                }, ensure_ascii=False))
+            finally:
+                conn.close()
+            raise SystemExit(0)
+        if not args.reviewer:
+            raise ValueError("Verified reviewer required.")
         data = json.loads(sys.stdin.read(65000))
-        print(json.dumps(save_review(runtime_path("ARB_DB_PATH", "arb_scanner.db"), data, args.reviewer),
-                         ensure_ascii=False))
+        print(json.dumps(save_review(path, data, args.reviewer), ensure_ascii=False))
     except (ValueError, KeyError, TypeError):
         print(json.dumps({"error": "Invalid or changed settlement evidence. Reload the comparison."}))
         raise SystemExit(2)

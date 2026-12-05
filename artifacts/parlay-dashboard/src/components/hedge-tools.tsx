@@ -3,8 +3,9 @@ import { AlertTriangle, ShieldCheck, ListChecks, Layers, Scale } from "lucide-re
 import { useQueryClient } from "@tanstack/react-query";
 import {
   useSaveSettlementReview, getGetScannerDashboardQueryKey, getGetComparisonSheetQueryKey,
+  useGetSettlementReviewHistory, getGetSettlementReviewHistoryQueryKey,
 } from "@workspace/api-client-react";
-import type { HedgeComparison, HedgeSizing, OrderbookLadder, SettlementScenario, SettlementReview } from "@workspace/api-client-react";
+import type { HedgeComparison, HedgeSizing, OrderbookLadder, SettlementScenario, SettlementReview, SettlementReviewRevision } from "@workspace/api-client-react";
 import { money, num } from "@/lib/scanner";
 import { cn } from "@/lib/utils";
 
@@ -161,6 +162,9 @@ export function SettlementReviewPanel({ c }: { c: HedgeComparison }) {
 function SettlementReviewEditor({ c }: { c: HedgeComparison }) {
   const qc = useQueryClient();
   const save = useSaveSettlementReview();
+  const history = useGetSettlementReviewHistory(c.id, {
+    query: { refetchOnWindowFocus: true },
+  });
   const [saved, setSaved] = useState<SettlementReview | undefined>(c.review);
   const [ev, setEv] = useState<Record<string, string>>(() => ({ ...blankEvidence(), ...(c.review?.evidence ?? {}) }));
   const [compatible, setCompatible] = useState<boolean>(c.review?.compatible ?? true);
@@ -197,6 +201,7 @@ function SettlementReviewEditor({ c }: { c: HedgeComparison }) {
         setSaved(r); setEv({ ...blankEvidence(), ...r.evidence }); setCompatible(r.compatible); setApprove(false);
         qc.invalidateQueries({ queryKey: getGetScannerDashboardQueryKey() });
         qc.invalidateQueries({ queryKey: getGetComparisonSheetQueryKey() });
+        qc.invalidateQueries({ queryKey: getGetSettlementReviewHistoryQueryKey(c.id) });
       },
       onError: (e) => { const x = e as { data?: { error?: string } | null; message?: string }; setErr(x?.data?.error ?? x?.message ?? "Save failed."); },
     });
@@ -243,7 +248,81 @@ function SettlementReviewEditor({ c }: { c: HedgeComparison }) {
         )}
       </div>
       {err && <p className="mt-2 text-xs text-destructive" data-testid={`status-review-error-${c.id}`}>{err}</p>}
+      <ReviewHistory revisions={history.data?.history ?? []} loading={history.isLoading}
+        error={history.isError} retry={() => history.refetch()} currentVersion={history.data?.currentEvidenceVersion ?? version}
+        comparisonId={c.id} />
       <p className="mt-2 text-[10px] text-muted-foreground">Approval is your own judgment on rule equivalence. It does not verify prices, balances, limits, fees or fills.</p>
     </div>
+  );
+}
+
+function ReviewHistory({ revisions, loading, error, retry, currentVersion, comparisonId }: {
+  revisions: SettlementReviewRevision[];
+  loading: boolean;
+  error: boolean;
+  retry: () => void;
+  currentVersion: string;
+  comparisonId: number;
+}) {
+  return (
+    <details className="mt-3 rounded-md border bg-background/60 p-2.5" data-testid={`panel-review-history-${comparisonId}`}>
+      <summary className="cursor-pointer text-xs font-semibold">
+        Review history ({loading ? "loading" : revisions.length})
+      </summary>
+      {loading ? <p className="mt-2 text-xs text-muted-foreground">Loading private review history…</p>
+        : error ? <p className="mt-2 text-xs text-destructive">Review history could not be loaded. <button onClick={retry} className="font-semibold underline">Retry</button></p>
+          : revisions.length === 0 ? <p className="mt-2 text-xs text-muted-foreground">No saved review revisions yet.</p>
+            : <ol className="mt-2 space-y-2">
+              {[...revisions].reverse().map((revision) => <ReviewHistoryEntry key={revision.id} revision={revision}
+                currentVersion={currentVersion} />)}
+            </ol>}
+    </details>
+  );
+}
+
+function ReviewHistoryEntry({ revision, currentVersion }: {
+  revision: SettlementReviewRevision;
+  currentVersion: string;
+}) {
+  const title = revision.event === "approval_invalidated" ? "Approval invalidated"
+    : revision.event === "legacy_snapshot" ? "Earlier saved review"
+      : revision.review.approved ? "Approved"
+        : revision.review.status === "incompatible" ? "Marked incompatible" : "Evidence saved";
+  const reason = revision.reason === "source_evidence_changed"
+    ? "The source settlement rules changed. This approval no longer applies."
+    : revision.reason === "review_evidence_changed"
+      ? "The checklist changed. This approval was cleared and must be explicitly reviewed again."
+      : null;
+  return (
+    <li className="rounded border bg-card p-2 text-xs" data-testid={`row-review-revision-${revision.id}`}>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <b>{title}</b>
+        <span className="text-muted-foreground">{new Date(revision.recordedAt).toLocaleString()}</span>
+        <span className="text-muted-foreground">by {revision.reviewer}</span>
+      </div>
+      {reason && <p className="mt-1 text-[hsl(var(--stale))]">{reason}</p>}
+      {revision.event !== "approval_invalidated" && revision.review.approved &&
+        revision.evidenceVersion !== currentVersion && !reason &&
+        <p className="mt-1 text-[hsl(var(--stale))]">Source evidence changed; this earlier approval is no longer current.</p>}
+      <p className="mt-1 break-all font-mono text-[10px] text-muted-foreground">
+        Source evidence version: {revision.evidenceVersion}
+      </p>
+      {revision.invalidatedByEvidenceVersion && <p className="break-all font-mono text-[10px] text-muted-foreground">
+        New source version: {revision.invalidatedByEvidenceVersion}
+      </p>}
+      <details className="mt-1">
+        <summary className="cursor-pointer text-[11px] font-semibold text-accent">View saved evidence</summary>
+        <dl className="mt-1 grid gap-1 sm:grid-cols-2">
+          {EVIDENCE_FIELDS.map(([field, label]) => <div key={field} className="min-w-0">
+            <dt className="font-semibold text-muted-foreground">{label}</dt>
+            <dd className="whitespace-pre-wrap break-words">{revision.review.evidence[field]}</dd>
+          </div>)}
+          <div><dt className="font-semibold text-muted-foreground">Rules equivalent</dt>
+            <dd>{revision.review.compatible ? "Yes" : "No"}</dd></div>
+          <div><dt className="font-semibold text-muted-foreground">Approval recorded</dt>
+            <dd>{revision.review.approved ? "Yes" : "No"}</dd></div>
+        </dl>
+      </details>
+    </li>
   );
 }

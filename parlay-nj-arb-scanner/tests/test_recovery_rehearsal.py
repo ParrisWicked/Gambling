@@ -133,13 +133,14 @@ class RehearsalTests(unittest.TestCase):
         self.assertEqual(report["result"], "passed")
         self.assertEqual(report["checks"]["schemaMigration"], {
             "fromVersion": 4,
-            "toVersion": 10,
+            "toVersion": 11,
             "applied": [
                 "event_snapshots",
                 "spending_tables",
                 "settlement_reviews",
                 "financial_ledger",
                 "promotion_history",
+                "settlement_review_history",
                 "schema_version",
             ],
         })
@@ -159,7 +160,7 @@ class RehearsalTests(unittest.TestCase):
         self.assertEqual(
             [item["checks"]["schemaMigration"]["fromVersion"]
              for item in result["generationResults"]],
-            [10, 10],
+            [11, 11],
         )
         self.assertEqual(len(self.calls), 4)
         self.assertTrue(all(item["checks"]["allTablesAndHistoryMatch"]
@@ -266,7 +267,7 @@ class RehearsalTests(unittest.TestCase):
         self.assertEqual(result["result"], "passed", result)
         for version, item in zip((5, 6, 7, 8), result["generationResults"]):
             self.assertEqual(item["checks"]["schemaMigration"]["fromVersion"], version)
-            self.assertEqual(item["checks"]["schemaMigration"]["toVersion"], 10)
+            self.assertEqual(item["checks"]["schemaMigration"]["toVersion"], 11)
             self.assertTrue(item["checks"]["allTablesAndHistoryMatch"])
         self.assert_isolated()
 

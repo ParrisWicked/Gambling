@@ -1493,6 +1493,40 @@ export const SaveSettlementReviewResponse = zod.object({
 
 
 /**
+ * @summary Read private append-only settlement review history
+ */
+
+
+
+export const GetSettlementReviewHistoryParams = zod.object({
+  "comparisonId": zod.coerce.number().int().min(1)
+})
+
+export const GetSettlementReviewHistoryResponse = zod.object({
+  "comparisonId": zod.int(),
+  "currentEvidenceVersion": zod.string(),
+  "history": zod.array(zod.object({
+  "id": zod.int(),
+  "event": zod.enum(['legacy_snapshot', 'saved', 'approval_invalidated']),
+  "evidenceVersion": zod.string(),
+  "recordedAt": zod.string(),
+  "reviewer": zod.string(),
+  "review": zod.object({
+  "evidenceVersion": zod.string(),
+  "evidence": zod.record(zod.string(), zod.string()),
+  "compatible": zod.boolean(),
+  "approved": zod.boolean(),
+  "reviewedAt": zod.string(),
+  "reviewer": zod.string(),
+  "status": zod.enum(['candidate', 'owner_rules_reviewed', 'incompatible'])
+}),
+  "reason": zod.enum(['source_evidence_changed', 'review_evidence_changed']).optional(),
+  "invalidatedByEvidenceVersion": zod.string().optional()
+}))
+})
+
+
+/**
  * Owner-only, read-only calculation. May use stale snapshots; response explicitly identifies quote status. Never contacts Kalshi or ParlayAPI.
  * @summary Calculate a hedge from a saved snapshot without scanning or trading
  */

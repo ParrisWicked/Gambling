@@ -8,15 +8,18 @@ try:
     from .spending_schema import BUDGET_COLUMNS
     from .ledger_schema import LEDGER_COLUMNS
     from .promotion_schema import PROMOTION_COLUMNS
+    from .settlement_schema import REVIEW_HISTORY_COLUMNS
 except ImportError:  # Script execution: python src/arb_alert_bot.py
     from spending_schema import BUDGET_COLUMNS
     from ledger_schema import LEDGER_COLUMNS
     from promotion_schema import PROMOTION_COLUMNS
+    from settlement_schema import REVIEW_HISTORY_COLUMNS
 
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
 RECOVERY_WINDOW = 24 * 60 * 60
 REQUIRED_COLUMNS = {
     "settlement_reviews": {"comparison_id", "payload"},
+    **REVIEW_HISTORY_COLUMNS,
     "event_snapshots": {"id", "event_id", "sport", "captured_at", "payload"},
     "schema_meta": {"key", "value"},
     "seen_arbs": {
@@ -141,7 +144,7 @@ def validate_store(conn, *, allow_previous=False):
         "SELECT value FROM schema_meta WHERE key='schema_version'"
     ).fetchone()
     schema_version = int(version[0]) if version is not None else None
-    allowed = {SCHEMA_VERSION, 9, 8, 7, 6, 5, 4} if allow_previous else {SCHEMA_VERSION}
+    allowed = {SCHEMA_VERSION, 10, 9, 8, 7, 6, 5, 4} if allow_previous else {SCHEMA_VERSION}
     if schema_version == 9 and is_supported_v9_store(conn):
         allowed.add(9)
     if schema_version not in allowed:
@@ -154,6 +157,8 @@ def validate_store(conn, *, allow_previous=False):
         if int(version[0]) < 10 and table in PROMOTION_COLUMNS:
             continue
         if int(version[0]) < 7 and table == "settlement_reviews":
+            continue
+        if int(version[0]) < 11 and table in REVIEW_HISTORY_COLUMNS:
             continue
         if int(version[0]) == 4 and table == "event_snapshots":
             continue

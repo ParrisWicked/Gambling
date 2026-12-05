@@ -304,6 +304,26 @@ paths:
         "401": { description: Sign-in required }
         "403": { description: Owner required }
         "503": { description: Review unavailable }
+  /scanner/hedges/{comparisonId}/review-history:
+    get:
+      operationId: getSettlementReviewHistory
+      summary: Read private append-only settlement review history
+      parameters:
+        - in: path
+          name: comparisonId
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: Review revisions and approval invalidations for one saved comparison
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SettlementReviewHistory" }
+        "400": { description: Invalid comparison identifier }
+        "401": { description: Sign-in required }
+        "403": { description: Owner required }
+        "404": { description: Comparison not found }
+        "503": { description: Review history unavailable }
   /scanner/hedges/calculate:
     post:
       operationId: calculateScannerHedge
@@ -732,6 +752,27 @@ components:
         reviewedAt: { type: string }
         reviewer: { type: string }
         status: { type: string, enum: [candidate, owner_rules_reviewed, incompatible] }
+    SettlementReviewRevision:
+      type: object
+      required: [id, event, evidenceVersion, recordedAt, reviewer, review]
+      properties:
+        id: { type: integer }
+        event: { type: string, enum: [legacy_snapshot, saved, approval_invalidated] }
+        evidenceVersion: { type: string }
+        recordedAt: { type: string }
+        reviewer: { type: string }
+        review: { $ref: "#/components/schemas/SettlementReview" }
+        reason: { type: string, enum: [source_evidence_changed, review_evidence_changed] }
+        invalidatedByEvidenceVersion: { type: string }
+    SettlementReviewHistory:
+      type: object
+      required: [comparisonId, currentEvidenceVersion, history]
+      properties:
+        comparisonId: { type: integer }
+        currentEvidenceVersion: { type: string }
+        history:
+          type: array
+          items: { $ref: "#/components/schemas/SettlementReviewRevision" }
     SettlementScenario:
       type: object
       required: [scenario, net, assumption]

@@ -77,6 +77,10 @@ def compare_recovery(snapshot, restored, started, finished):
             from .promotion_schema import migrate_tables
             migrate_tables(expected)
             migrations.append("promotion_history")
+        if version < 11 and not legacy_v9:
+            from .settlement_schema import migrate_review_history
+            migrate_review_history(expected)
+            migrations.append("settlement_review_history")
         if version < SCHEMA_VERSION and not legacy_v9:
             expected.execute(
                 "UPDATE schema_meta SET value=? WHERE key='schema_version'",
@@ -164,6 +168,7 @@ def compare_recovery(snapshot, restored, started, finished):
         counts = {name: expected_inventory[name]["rows"] for name in (
             "observations", "seen_arbs", "scan_runs", "dashboard_scan_jobs",
             "hedge_comparisons", "kalshi_scan_runs", "event_snapshots",
+            "settlement_review_revisions",
             "spend_scans", "spend_requests", "spend_reconciliations",
         )}
     # Reopening the isolated store must retain the hold (no worker or reservation).

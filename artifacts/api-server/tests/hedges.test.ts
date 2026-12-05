@@ -8,7 +8,7 @@ import { existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import scannerRouter from "../src/routes/scanner";
 import type { ScannerPrincipal } from "../src/middlewares/scanner-access";
-import { GetScannerDashboardResponse, CalculateScannerHedgeResponse, SaveSettlementReviewResponse } from "@workspace/api-zod";
+import { GetScannerDashboardResponse, CalculateScannerHedgeResponse, SaveSettlementReviewResponse, GetSettlementReviewHistoryResponse } from "@workspace/api-zod";
 
 test("saved hedge API enforces owner access and calculates without changing data", async () => {
   const dir = await mkdtemp(join(tmpdir(), "parlay-hedge-test-"));
@@ -50,11 +50,15 @@ c.close()
   const postReview = (body: unknown) => fetch(`${base}/api/scanner/hedges/review`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
   });
+  const reviewHistory = (comparisonId: string | number) =>
+    fetch(`${base}/api/scanner/hedges/${comparisonId}/review-history`);
   try {
     assert.equal((await postReview({})).status, 401);
+    assert.equal((await reviewHistory(1)).status, 401);
     assert.equal((await post({ comparisonId: 1, sportsbookStake: 100, sportsbookOdds: 130 })).status, 401);
     principal = { subject: "not-owner", mayScan: false };
     assert.equal((await postReview({})).status, 403);
+    assert.equal((await reviewHistory(1)).status, 403);
     assert.equal((await post({ comparisonId: 1, sportsbookStake: 100, sportsbookOdds: 130 })).status, 403);
     principal = { subject: "offline-owner", mayScan: true };
     const snapshot = await fetch(`${base}/api/scanner/dashboard`);
@@ -95,11 +99,27 @@ c.close()
     const saved = SaveSettlementReviewResponse.parse(await savedResponse.json());
     assert.equal(saved.reviewer, "offline-owner");
     assert.equal(saved.approved, true);
+    const firstHistoryResponse = await reviewHistory(comparison.id);
+    assert.equal(firstHistoryResponse.status, 200);
+    assert.equal(firstHistoryResponse.headers.get("cache-control"), "no-store");
+    const firstHistory = GetSettlementReviewHistoryResponse.parse(await firstHistoryResponse.json());
+    assert.equal(firstHistory.history.length, 1);
+    assert.equal(firstHistory.history[0].reviewer, "offline-owner");
+    assert.equal(firstHistory.history[0].review.approved, true);
     const reloaded = GetScannerDashboardResponse.parse(await (await fetch(`${base}/api/scanner/dashboard`)).json());
     assert.equal(reloaded.comparisons.find(c => c.id === comparison.id)?.review?.approved, true);
     evidence.push = "New push evidence must invalidate approval.";
     const changed = SaveSettlementReviewResponse.parse(await (await postReview(input)).json());
     assert.equal(changed.approved, false);
+    const history = GetSettlementReviewHistoryResponse.parse(await (await reviewHistory(comparison.id)).json());
+    assert.deepEqual(history.history.map(entry => entry.event), [
+      "saved", "approval_invalidated", "saved",
+    ]);
+    assert.equal(history.history[1].reason, "review_evidence_changed");
+    assert.equal(history.history[1].review.approved, true);
+    assert.equal(history.history[2].review.approved, false);
+    assert.equal((await reviewHistory("1.5")).status, 400);
+    assert.equal((await reviewHistory(999999)).status, 404);
     assert.equal((await postReview({ ...input, evidenceVersion: "changed-source" })).status, 400);
     assert.equal((await post({ comparisonId: comparison.id, sportsbookStake: 100, sportsbookOdds: 130,
       requestedContracts: 10001 })).status, 400);

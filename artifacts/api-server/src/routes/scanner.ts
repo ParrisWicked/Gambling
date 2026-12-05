@@ -3,7 +3,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { resolve } from "node:path";
 import { existsSync } from "node:fs";
-import { GetScannerDashboardResponse, CalculateScannerHedgeBody, CalculateScannerHedgeResponse, GetBackupHealthResponse, SaveSettlementReviewBody, SaveSettlementReviewResponse } from "@workspace/api-zod";
+import { GetScannerDashboardResponse, CalculateScannerHedgeBody, CalculateScannerHedgeResponse, GetBackupHealthResponse, SaveSettlementReviewBody, SaveSettlementReviewResponse, GetSettlementReviewHistoryResponse } from "@workspace/api-zod";
 import { requireScannerAccess } from "../middlewares/scanner-access";
 
 const router: IRouter = Router();
@@ -113,6 +113,30 @@ router.post("/scanner/hedges/review", requireScannerAccess, async (req, res): Pr
     }
     req.log.error("Unable to save settlement review");
     res.status(503).json({ error: "Settlement review could not be saved. No scan or trade was attempted." });
+  }
+});
+
+router.get("/scanner/hedges/:comparisonId/review-history", requireScannerAccess, async (req, res): Promise<void> => {
+  res.setHeader("Cache-Control", "no-store");
+  const comparisonId = Number(req.params.comparisonId);
+  if (!Number.isSafeInteger(comparisonId) || comparisonId < 1 ||
+      String(comparisonId) !== req.params.comparisonId) {
+    res.status(400).json({ error: "Choose a valid saved comparison." });
+    return;
+  }
+  try {
+    if (!project) throw new Error("Scanner unavailable");
+    const { stdout } = await execute("python", [
+      "-m", "src.settlement_review", "--history-for", String(comparisonId),
+    ], { cwd: project, timeout: 10000, maxBuffer: 1024 * 1024 });
+    res.json(GetSettlementReviewHistoryResponse.parse(JSON.parse(stdout)));
+  } catch (error) {
+    if ((error as { code?: number }).code === 2) {
+      res.status(404).json({ error: "Saved comparison not found." });
+      return;
+    }
+    req.log.error("Unable to read settlement review history");
+    res.status(503).json({ error: "Review history is unavailable. No scan or trade was attempted." });
   }
 });
 
