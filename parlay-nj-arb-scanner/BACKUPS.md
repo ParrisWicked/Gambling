@@ -223,12 +223,37 @@ procedure; do not initialize a new store to silence the alert. Confirm health
 returns to `healthy` after success. No health warning grants scan permission or
 changes API-credit rules.
 
-**Retention:** all dated R2 generations and receipts are retained
-indefinitely. There is intentionally **no automatic deletion**, rolling
-overwrite, or "latest" object; this protects the last known-good and pre-upgrade
-snapshots even during repeated failures. Storage usage grows over time.
-Any future pruning policy needs explicit operator approval, pinned pre-upgrade
-generations, and a verified surviving recovery copy before deleting anything.
+**Retention proposal — not approved or active:** to balance short-term recovery
+points with longer audit/recovery history, propose retaining:
+
+- The 48 newest receipt-backed hourly generations (about two days at the normal
+  schedule).
+- The newest receipt-backed generation from each UTC day for the most recent
+  30 days.
+- The newest receipt-backed generation from each UTC month for the most recent
+  12 months.
+- Any explicitly pinned pre-upgrade, incident, or known-good generation until
+  the owner releases that pin after recovery needs are resolved. A generation
+  selected by more than one tier is retained only once.
+
+This is a proposal, not a legal or regulatory retention determination. The
+database snapshots include financial-ledger and spending history, so the owner
+must confirm applicable audit obligations and acceptable recovery-point loss;
+keep a longer window if those requirements call for it. Retention tiers apply
+only to complete snapshot/receipt pairs. Unreceipted partial uploads are not
+recoverable backups and need a separately approved cleanup rule.
+
+**Nothing is currently pruned:** all existing dated R2 generations and receipts
+remain retained. There is no automatic deletion, lifecycle expiry, rolling
+overwrite, or "latest" object. The application transport and its bucket-scoped
+credential do not have object-delete capability. Do not add cleanup or enable
+bucket lifecycle deletion until the owner explicitly approves the retention
+windows and cleanup criteria. Before any removal, pin required pre-upgrade and
+incident copies, verify the generations that will remain, and confirm an
+independent recovery copy has passed read-back and offline verification. If
+there is no independently verified copy, do not prune. Existing Replit App
+Storage generations are outside this proposal and must remain untouched.
+
 Temporary local upload/download files are removed after each completed/failed
 attempt; they are not independent live stores.
 

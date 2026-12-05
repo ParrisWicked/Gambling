@@ -1,6 +1,7 @@
 /**
  * Operator-only Cloudflare R2 byte transport.
  * SQLite verification and scheduling live in src/store_backup_remote.py.
+ * There is deliberately no delete action; retention cleanup needs explicit owner approval.
  */
 import { createReadStream, createWriteStream } from "node:fs";
 import { createHash } from "node:crypto";

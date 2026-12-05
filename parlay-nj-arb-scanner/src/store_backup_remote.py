@@ -1,7 +1,8 @@
-"""Private off-machine snapshots. No scan, restore, webhook or initialization.
+"""Private off-machine snapshots. No scan, restore, webhook, initialization or pruning.
 
 The API supervises `schedule`; operators may use `once`, `list`, or
 `download NAME DESTINATION`. Downloads are verified offline before publication.
+No deletion action exists; retention cleanup requires explicit owner approval.
 """
 
 import argparse

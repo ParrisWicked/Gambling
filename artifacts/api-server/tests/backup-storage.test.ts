@@ -90,6 +90,8 @@ test("dated object names reject traversal and malformed timestamps", () => {
 test("invalid actions and malformed requests never reach R2", async () => {
   for (const request of [
     ["restore", snapshotName, "/tmp/snapshot.sqlite3"],
+    ["delete", snapshotName, "/tmp/snapshot.sqlite3"],
+    ["prune", snapshotName, "/tmp/snapshot.sqlite3"],
     ["list", snapshotName, "/tmp/snapshot.sqlite3"],
     ["list", undefined, "/tmp/receipt.json"],
     ["download", "../snapshot.sqlite3", "/tmp/snapshot.sqlite3"],
