@@ -1,0 +1,176 @@
+{
+  "format": 1,
+  "result": "passed",
+  "selection": "Oldest retained existing generation in each schema version represented by the legacy listing.",
+  "inventory": {
+    "generationsListed": 65,
+    "schemaVersionCounts": {
+      "5": 8,
+      "6": 24,
+      "9": 33
+    },
+    "unreadableCount": 0
+  },
+  "generationResults": [
+    {
+      "generation": "scanner-20261203T022027902501Z-0362738861954c17b674adc89fed4476.sqlite3",
+      "sha256": "12eb46541780d0094a2195ba29b6efd756823f68bc0419bddf09b157654b3c4e",
+      "snapshotCreatedAt": "2026-12-03T02:20:27.916447+00:00",
+      "rehearsedAt": "2026-12-05T00:51:04.388403+00:00",
+      "checks": {
+        "schemaMigration": {
+          "applied": [
+            "spending_tables",
+            "settlement_reviews",
+            "financial_ledger",
+            "promotion_history",
+            "schema_version"
+          ],
+          "fromVersion": 5,
+          "toVersion": 10
+        },
+        "allTablesAndHistoryMatch": true,
+        "tableCount": 25,
+        "historyRows": {
+          "dashboard_scan_jobs": 2,
+          "event_snapshots": 0,
+          "hedge_comparisons": 60,
+          "kalshi_scan_runs": 2,
+          "observations": 10,
+          "scan_runs": 8,
+          "seen_arbs": 0,
+          "spend_reconciliations": 0,
+          "spend_requests": 0,
+          "spend_scans": 0
+        },
+        "interruptedWork": {
+          "dashboard_scan_jobs": {
+            "checked": 0,
+            "result": "not_present_in_selected_snapshot"
+          },
+          "spend_requests": {
+            "checked": 0,
+            "result": "not_present_in_selected_snapshot"
+          },
+          "spend_scans": {
+            "checked": 0,
+            "result": "not_present_in_selected_snapshot"
+          }
+        },
+        "holdSurvivesReopen": true,
+        "paidScansBlockedByRecoveryHold": true
+      },
+      "liveStoreOpened": false,
+      "scannerWorkersStarted": false,
+      "oddsRequested": false,
+      "remoteWritesOrDeletes": false,
+      "temporaryFilesRemoved": true
+    },
+    {
+      "generation": "scanner-20261203T035612833039Z-2b689e5a67f646a4b3cd86fef998322f.sqlite3",
+      "sha256": "c821279504595b7d702ebb41a800914c43f455b59a98e76ea67151ac20172911",
+      "snapshotCreatedAt": "2026-12-03T03:56:12.918556+00:00",
+      "rehearsedAt": "2026-12-05T00:51:05.558826+00:00",
+      "checks": {
+        "schemaMigration": {
+          "applied": [
+            "settlement_reviews",
+            "financial_ledger",
+            "promotion_history",
+            "schema_version"
+          ],
+          "fromVersion": 6,
+          "toVersion": 10
+        },
+        "allTablesAndHistoryMatch": true,
+        "tableCount": 25,
+        "historyRows": {
+          "dashboard_scan_jobs": 3,
+          "event_snapshots": 47,
+          "hedge_comparisons": 112,
+          "kalshi_scan_runs": 4,
+          "observations": 10,
+          "scan_runs": 12,
+          "seen_arbs": 0,
+          "spend_reconciliations": 0,
+          "spend_requests": 0,
+          "spend_scans": 0
+        },
+        "interruptedWork": {
+          "dashboard_scan_jobs": {
+            "checked": 0,
+            "result": "not_present_in_selected_snapshot"
+          },
+          "spend_requests": {
+            "checked": 0,
+            "result": "not_present_in_selected_snapshot"
+          },
+          "spend_scans": {
+            "checked": 0,
+            "result": "not_present_in_selected_snapshot"
+          }
+        },
+        "holdSurvivesReopen": true,
+        "paidScansBlockedByRecoveryHold": true
+      },
+      "liveStoreOpened": false,
+      "scannerWorkersStarted": false,
+      "oddsRequested": false,
+      "remoteWritesOrDeletes": false,
+      "temporaryFilesRemoved": true
+    },
+    {
+      "generation": "scanner-20261203T171401525747Z-5e69281a5f144068961ffd4460541f8a.sqlite3",
+      "sha256": "67840bb74822759861d64efca9f1aaf54ca23782920aafc0edbc402cf9be3ad7",
+      "snapshotCreatedAt": "2026-12-03T17:14:01.657751+00:00",
+      "rehearsedAt": "2026-12-05T00:51:06.681530+00:00",
+      "checks": {
+        "schemaMigration": {
+          "applied": [],
+          "fromVersion": 9,
+          "toVersion": 9
+        },
+        "allTablesAndHistoryMatch": true,
+        "tableCount": 16,
+        "historyRows": {
+          "dashboard_scan_jobs": 3,
+          "event_snapshots": 47,
+          "hedge_comparisons": 112,
+          "kalshi_scan_runs": 4,
+          "observations": 10,
+          "scan_runs": 12,
+          "seen_arbs": 0,
+          "spend_reconciliations": 0,
+          "spend_requests": 0,
+          "spend_scans": 0
+        },
+        "interruptedWork": {
+          "dashboard_scan_jobs": {
+            "checked": 0,
+            "result": "not_present_in_selected_snapshot"
+          },
+          "spend_requests": {
+            "checked": 0,
+            "result": "not_present_in_selected_snapshot"
+          },
+          "spend_scans": {
+            "checked": 0,
+            "result": "not_present_in_selected_snapshot"
+          }
+        },
+        "holdSurvivesReopen": true,
+        "paidScansBlockedByRecoveryHold": true
+      },
+      "liveStoreOpened": false,
+      "scannerWorkersStarted": false,
+      "oddsRequested": false,
+      "remoteWritesOrDeletes": false,
+      "temporaryFilesRemoved": true
+    }
+  ],
+  "scope": "Selected existing Replit App Storage generations only; not current live-history completeness.",
+  "liveStoreOpened": false,
+  "scannerWorkersStarted": false,
+  "oddsRequested": false,
+  "remoteWritesOrDeletes": false
+}

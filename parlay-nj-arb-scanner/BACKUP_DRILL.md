@@ -97,3 +97,47 @@ or health-metadata update occurred. Every remote generation was retained.
 This is historical acceptance evidence for one selected copy, not continuous
 backup health or proof that later observations are recoverable. Repeat using
 the exact operator command in `BACKUPS.md` when fresh evidence is needed.
+
+## Older-generation upgrade acceptance
+
+The rehearsal now accepts multiple exact names selected by the operator from
+the read-only remote listing. It downloads each selected snapshot and receipt,
+then reports its source/resulting schema version, migration steps, retained
+history counts, and interruption cases independently. A missing queued/running
+job or in-flight request is reported as
+`not_present_in_selected_snapshot`; synthetic test records are not represented
+as observed remote interruptions. A failure for one selected generation does
+not hide the results for later names, and the command exits nonzero if any
+generation fails.
+
+The automated rehearsal suite covers synthetic copies for schema versions 4
+through 10, including the preserved legacy schema-9 ledger. Those tests verify
+code paths; the real selected-copy results follow.
+
+### Selected older Replit App Storage generations — 2026-12-05
+
+A read-only inventory found 65 existing generations: 8 schema-5, 24 schema-6,
+and 33 schema-9 copies. No unreadable generations were found. Following the
+oldest-per-version selection rule, the oldest generation in each represented
+version was rehearsed. No generations with schemas 4, 7, or 8 were present in
+this listing, so those versions have automated coverage only.
+
+| Generation | Snapshot (UTC) | Schema migration | Tables checked | Key retained history |
+| --- | --- | --- | ---: | --- |
+| `scanner-20261203T022027902501Z-0362738861954c17b674adc89fed4476.sqlite3` | 2026-12-03 02:20:27 | 5 → 10 | 25 | 10 observations, 8 scans, 60 comparisons |
+| `scanner-20261203T035612833039Z-2b689e5a67f646a4b3cd86fef998322f.sqlite3` | 2026-12-03 03:56:12 | 6 → 10 | 25 | 10 observations, 12 scans, 112 comparisons, 47 event snapshots |
+| `scanner-20261203T171401525747Z-5e69281a5f144068961ffd4460541f8a.sqlite3` | 2026-12-03 17:14:01 | 9 → 9 (preserved legacy ledger) | 16 | 10 observations, 12 scans, 112 comparisons, 47 event snapshots |
+
+All three rehearsals passed full table/history comparison, restored to isolated
+temporary stores, and retained their migration/restore safeguards after reopen.
+None contained queued/running dashboard or spending scans or in-flight spending
+requests; each interruption case is explicitly reported as
+`not_present_in_selected_snapshot`, not as an observed recovery. All temporary
+files were removed. The live store was not opened, no workers or odds requests
+were started, and no remote objects were written or deleted. Per-generation
+SHA-256 values, all history counts, and each interruption result are in
+[recovery-rehearsal-older-generations-report.json](recovery-rehearsal-older-generations-report.json).
+
+This confirms the selected oldest copies for every schema version found in this
+existing App Storage listing; it does not establish that every one of the 65
+copies was individually restored or prove current live-history completeness.

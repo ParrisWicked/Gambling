@@ -1,4 +1,4 @@
-"""Operator-only recovery rehearsal of one real, explicitly selected remote copy.
+"""Operator-only recovery rehearsal of explicitly selected remote copies.
 
 No live store connection, workers, odds requests, uploads, or remote deletion.
 Run from the scanner directory: python -m src.recovery_rehearsal --help
@@ -16,7 +16,10 @@ from datetime import datetime
 from pathlib import Path
 
 from .arb_alert_bot import runtime_path
-from .store import RECOVERY_WINDOW, SCHEMA_VERSION, connect_store, recovery_hold, validate_store
+from .store import (
+    RECOVERY_WINDOW, SCHEMA_VERSION, connect_store, is_supported_v9_store,
+    recovery_hold, validate_store,
+)
 from .store_backup import inventory, restore, utc
 from .store_backup_remote import download_verified, fingerprint, transport
 
@@ -38,9 +41,6 @@ def compare_recovery(snapshot, restored, started, finished):
     synthetic fixture. Never insert artificial unfinished jobs into that copy.
     """
     from .manual_scan import status
-    from .sheet_snapshots import migrate_table
-    from .spending_schema import migrate_tables
-
     with closing(connect_store(snapshot, readonly=True)) as source, \
             closing(connect_store(restored, readonly=True)) as actual, \
             closing(sqlite3.connect(":memory:")) as expected:
@@ -53,12 +53,43 @@ def compare_recovery(snapshot, restored, started, finished):
         version = int(expected.execute(
             "SELECT value FROM schema_meta WHERE key='schema_version'"
         ).fetchone()[0])
+        legacy_v9 = version == 9 and is_supported_v9_store(expected)
+        migrations = []
         if version == 4:
+            from .sheet_snapshots import migrate_table
             migrate_table(expected)
+            migrations.append("event_snapshots")
         if version < 6:
+            from .spending_schema import migrate_tables
             migrate_tables(expected)
-        expected.execute("UPDATE schema_meta SET value=? WHERE key='schema_version'",
-                         (str(SCHEMA_VERSION),))
+            migrations.append("spending_tables")
+        if version < 7:
+            expected.execute("""CREATE TABLE IF NOT EXISTS settlement_reviews(
+                    comparison_id INTEGER PRIMARY KEY REFERENCES hedge_comparisons(id),
+                    payload TEXT NOT NULL
+                )""")
+            migrations.append("settlement_reviews")
+        if version < 8:
+            from .ledger_schema import migrate_ledger
+            migrate_ledger(expected)
+            migrations.append("financial_ledger")
+        if version < 10 and not legacy_v9:
+            from .promotion_schema import migrate_tables
+            migrate_tables(expected)
+            migrations.append("promotion_history")
+        if version < SCHEMA_VERSION and not legacy_v9:
+            expected.execute(
+                "UPDATE schema_meta SET value=? WHERE key='schema_version'",
+                (str(SCHEMA_VERSION),),
+            )
+            migrations.append("schema_version")
+        expected_version = int(expected.execute(
+            "SELECT value FROM schema_meta WHERE key='schema_version'"
+        ).fetchone()[0])
+        actual_version = int(actual.execute(
+            "SELECT value FROM schema_meta WHERE key='schema_version'"
+        ).fetchone()[0])
+        require(actual_version == expected_version)
 
         interrupted = {}
         for table, pending in (
@@ -146,6 +177,11 @@ def compare_recovery(snapshot, restored, started, finished):
         "allTablesAndHistoryMatch": True,
         "tableCount": len(expected_inventory),
         "historyRows": counts,
+        "schemaMigration": {
+            "fromVersion": version,
+            "toVersion": actual_version,
+            "applied": migrations,
+        },
         "interruptedWork": interrupted,
         "dashboardScansPausedUntil": utc(hold),
         "holdSurvivesReopen": True,
@@ -199,21 +235,81 @@ def rehearse(name, *, accept_snapshot_history=False, remote=transport):
     return report
 
 
+def rehearse_selected(names, *, accept_snapshot_history=False, remote=transport):
+    """Rehearse only exact, unique generation names explicitly supplied by an operator."""
+    if not accept_snapshot_history:
+        raise ValueError("Explicit snapshot-history acceptance is required.")
+    if not names or any(not isinstance(name, str) or not GENERATION.fullmatch(name)
+                        for name in names):
+        raise ValueError("Select exact remote snapshot generations.")
+    if len(set(names)) != len(names):
+        raise ValueError("Duplicate remote snapshot generations are not allowed.")
+    selected = set(names)
+
+    def read_only_remote(action, object_name, local):
+        allowed = {
+            item
+            for name in selected
+            for item in (name, name + ".verified.json")
+        }
+        require(action == "download" and object_name in allowed)
+        return remote(action, object_name, local)
+
+    results = []
+    for name in names:
+        try:
+            results.append(rehearse(
+                name,
+                accept_snapshot_history=True,
+                remote=read_only_remote,
+            ))
+        except Exception:
+            # Keep a failed generation visible without including provider, SQLite,
+            # local-path, or private-row details.
+            results.append({
+                "result": "failed",
+                "generation": name,
+                "message": "Selected recovery copy could not pass the isolated rehearsal.",
+                "checks": {
+                    "schemaMigration": {"result": "not_verified"},
+                    "history": {"result": "not_verified"},
+                    "interruptedWork": {"result": "not_verified"},
+                },
+            })
+    return {
+        "format": 2,
+        "result": "passed" if all(item["result"] == "passed" for item in results) else "failed",
+        "selectedGenerationCount": len(names),
+        "generationResults": results,
+        "liveStoreOpened": False,
+        "scannerWorkersStarted": False,
+        "oddsRequested": False,
+        "remoteWritesOrDeletes": False,
+        "scope": "explicitly selected remote snapshots only; not current live-history completeness",
+    }
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("generation", help="Exact .sqlite3 name from store_backup_remote list.")
+    parser.add_argument(
+        "generations", nargs="+",
+        help="One or more exact .sqlite3 names explicitly selected from store_backup_remote list.",
+    )
     parser.add_argument("--accept-snapshot-history", action="store_true", required=True,
                         help="Accept historic state and a 24-hour hold in the isolated copy only.")
     args = parser.parse_args(argv)
     try:
-        report = rehearse(args.generation, accept_snapshot_history=args.accept_snapshot_history)
+        report = rehearse_selected(
+            args.generations,
+            accept_snapshot_history=args.accept_snapshot_history,
+        )
     except Exception:
         # Provider/SQLite/parser errors may include credentials or private rows.
         print(json.dumps({"format": 1, "result": "failed",
                           "message": "Selected recovery copy could not pass the isolated rehearsal."}))
         return 1
     print(json.dumps(report, indent=2, sort_keys=True))
-    return 0
+    return 0 if report["result"] == "passed" else 1
 
 
 if __name__ == "__main__":

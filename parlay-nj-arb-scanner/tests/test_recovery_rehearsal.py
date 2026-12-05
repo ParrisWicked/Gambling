@@ -17,6 +17,7 @@ from src.store_backup import backup, restore
 from src.store_backup_remote import fingerprint
 
 NAME = "scanner-20261203T022027902501Z-0362738861954c17b674adc89fed4476.sqlite3"
+OLDER_NAME = "scanner-20261202T022027902501Z-1362738861954c17b674adc89fed4476.sqlite3"
 
 
 class RehearsalTests(unittest.TestCase):
@@ -66,6 +67,11 @@ class RehearsalTests(unittest.TestCase):
             NAME: data,
             NAME + ".verified.json": json.dumps({
                 "format": 1, "object": NAME, "sha256": fingerprint(snapshot),
+                "bytes": len(data), "snapshot": manifest,
+            }).encode(),
+            OLDER_NAME: data,
+            OLDER_NAME + ".verified.json": json.dumps({
+                "format": 1, "object": OLDER_NAME, "sha256": fingerprint(snapshot),
                 "bytes": len(data), "snapshot": manifest,
             }).encode(),
         }
@@ -123,7 +129,161 @@ class RehearsalTests(unittest.TestCase):
         conn.commit()
         conn.close()
         self.snapshot()
-        self.assertEqual(self.run_drill()["result"], "passed")
+        report = self.run_drill()
+        self.assertEqual(report["result"], "passed")
+        self.assertEqual(report["checks"]["schemaMigration"], {
+            "fromVersion": 4,
+            "toVersion": 10,
+            "applied": [
+                "event_snapshots",
+                "spending_tables",
+                "settlement_reviews",
+                "financial_ledger",
+                "promotion_history",
+                "schema_version",
+            ],
+        })
+        self.assert_isolated()
+
+    def test_selected_generations_are_individually_rehearsed_in_given_order(self):
+        self.snapshot()
+        result = drill.rehearse_selected(
+            [OLDER_NAME, NAME],
+            accept_snapshot_history=True,
+            remote=self.storage,
+        )
+        self.assertEqual(result["result"], "passed")
+        self.assertEqual(result["selectedGenerationCount"], 2)
+        self.assertEqual([item["generation"] for item in result["generationResults"]],
+                         [OLDER_NAME, NAME])
+        self.assertEqual(
+            [item["checks"]["schemaMigration"]["fromVersion"]
+             for item in result["generationResults"]],
+            [10, 10],
+        )
+        self.assertEqual(len(self.calls), 4)
+        self.assertTrue(all(item["checks"]["allTablesAndHistoryMatch"]
+                            for item in result["generationResults"]))
+        self.assertNotIn("private-payload", json.dumps(result))
+        self.assert_isolated()
+
+    def test_supported_legacy_v9_keeps_its_financial_history_schema(self):
+        conn = sqlite3.connect(self.live)
+        for table in (
+            "promotion_extractions", "promotion_calculations", "promotion_reviews",
+            "promotion_drafts", "ledger_import_posts", "ledger_imports", "ledger_drafts",
+            "ledger_receipts", "ledger_reviews", "ledger_account_changes", "ledger_entries",
+            "ledger_accounts",
+        ):
+            conn.execute(f'DROP TABLE "{table}"')
+        conn.execute("""CREATE TABLE ledger_accounts(
+            id TEXT PRIMARY KEY, name TEXT NOT NULL, platform TEXT NOT NULL,
+            opening_balance_cents INTEGER NOT NULL, opening_at TEXT NOT NULL,
+            cash_verified INTEGER NOT NULL, exposure_limit_cents INTEGER,
+            timezone TEXT NOT NULL, idempotency_key TEXT NOT NULL UNIQUE,
+            created_at TEXT NOT NULL, updated_at TEXT NOT NULL)""")
+        conn.execute("""CREATE TABLE ledger_positions(
+            id TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES ledger_accounts(id),
+            group_id TEXT, kind TEXT NOT NULL, status TEXT NOT NULL, event TEXT,
+            market TEXT, selection TEXT, external_ref TEXT, placed_at TEXT NOT NULL,
+            stake_cents INTEGER NOT NULL, fee_cents INTEGER NOT NULL, payout_cents INTEGER,
+            outcome TEXT, tax_category TEXT NOT NULL, tax_reviewed INTEGER NOT NULL,
+            evidence_ref TEXT, idempotency_key TEXT NOT NULL UNIQUE,
+            created_at TEXT NOT NULL, updated_at TEXT NOT NULL)""")
+        conn.execute("""CREATE TABLE ledger_entries(
+            id TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES ledger_accounts(id),
+            kind TEXT NOT NULL, amount_cents INTEGER NOT NULL,
+            position_id TEXT REFERENCES ledger_positions(id), occurred_at TEXT NOT NULL,
+            note TEXT NOT NULL, category TEXT NOT NULL, category_reviewed INTEGER NOT NULL,
+            evidence_ref TEXT, reversal_of TEXT REFERENCES ledger_entries(id),
+            idempotency_key TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL)""")
+        conn.execute("UPDATE schema_meta SET value='9' WHERE key='schema_version'")
+        conn.commit()
+        conn.close()
+        self.snapshot()
+        result = self.run_drill()
+        self.assertEqual(result["result"], "passed")
+        self.assertEqual(result["checks"]["schemaMigration"], {
+            "fromVersion": 9,
+            "toVersion": 9,
+            "applied": [],
+        })
+        self.assert_isolated()
+
+    def test_intermediate_supported_schemas_report_their_migrations(self):
+        generations = []
+        self.cloud = {}
+        self.original = self.live.read_bytes()
+        self.live_files = set(self.root.iterdir())
+        extra = tempfile.TemporaryDirectory()
+        self.addCleanup(extra.cleanup)
+        extra_root = Path(extra.name)
+        for version in (5, 6, 7, 8):
+            generation = (
+                f"scanner-2026120{version}T022027902501Z-{version:032x}.sqlite3"
+            )
+            database = extra_root / f"schema-{version}.sqlite3"
+            snapshot = extra_root / f"snapshot-{version}.sqlite3"
+            conn = init_db(database)
+            if version < 10:
+                for table in (
+                    "promotion_extractions", "promotion_calculations",
+                    "promotion_reviews", "promotion_drafts",
+                ):
+                    conn.execute(f'DROP TABLE "{table}"')
+            if version < 8:
+                for table in (
+                    "ledger_import_posts", "ledger_imports", "ledger_drafts",
+                    "ledger_receipts", "ledger_reviews", "ledger_account_changes",
+                    "ledger_entries", "ledger_accounts",
+                ):
+                    conn.execute(f'DROP TABLE "{table}"')
+            if version < 7:
+                conn.execute("DROP TABLE settlement_reviews")
+            if version < 6:
+                for table in ("spend_reconciliations", "spend_requests", "spend_scans"):
+                    conn.execute(f'DROP TABLE "{table}"')
+            conn.execute(
+                "UPDATE schema_meta SET value=? WHERE key='schema_version'",
+                (str(version),),
+            )
+            conn.commit()
+            conn.close()
+            manifest = backup(database, snapshot)
+            data = snapshot.read_bytes()
+            self.cloud[generation] = data
+            self.cloud[generation + ".verified.json"] = json.dumps({
+                "format": 1, "object": generation, "sha256": fingerprint(snapshot),
+                "bytes": len(data), "snapshot": manifest,
+            }).encode()
+            generations.append(generation)
+
+        result = drill.rehearse_selected(
+            generations,
+            accept_snapshot_history=True,
+            remote=self.storage,
+        )
+        self.assertEqual(result["result"], "passed", result)
+        for version, item in zip((5, 6, 7, 8), result["generationResults"]):
+            self.assertEqual(item["checks"]["schemaMigration"]["fromVersion"], version)
+            self.assertEqual(item["checks"]["schemaMigration"]["toVersion"], 10)
+            self.assertTrue(item["checks"]["allTablesAndHistoryMatch"])
+        self.assert_isolated()
+
+    def test_batch_reports_each_failure_without_stopping_later_selections(self):
+        self.snapshot()
+        self.cloud[OLDER_NAME] = b"corrupt private data"
+        result = drill.rehearse_selected(
+            [OLDER_NAME, NAME],
+            accept_snapshot_history=True,
+            remote=self.storage,
+        )
+        self.assertEqual(result["result"], "failed")
+        self.assertEqual([item["result"] for item in result["generationResults"]],
+                         ["failed", "passed"])
+        self.assertEqual([item["generation"] for item in result["generationResults"]],
+                         [OLDER_NAME, NAME])
+        self.assertNotIn("corrupt private data", json.dumps(result))
         self.assert_isolated()
 
     def test_longer_existing_hold_is_preserved(self):
@@ -150,6 +310,12 @@ class RehearsalTests(unittest.TestCase):
         for invalid in ("latest", "../" + NAME, NAME + ".verified.json"):
             with self.assertRaises(ValueError):
                 drill.rehearse(invalid, accept_snapshot_history=True, remote=self.storage)
+        with self.assertRaises(ValueError):
+            drill.rehearse_selected([NAME, "latest"],
+                                    accept_snapshot_history=True, remote=self.storage)
+        with self.assertRaises(ValueError):
+            drill.rehearse_selected([NAME, NAME],
+                                    accept_snapshot_history=True, remote=self.storage)
         self.assertEqual(self.calls, [])
 
     def test_download_failure_and_corruption_clean_up_without_restore(self):
@@ -189,7 +355,7 @@ class RehearsalTests(unittest.TestCase):
 
     def test_failure_output_is_sanitized_and_nonzero(self):
         output = io.StringIO()
-        with patch.object(drill, "rehearse", side_effect=RuntimeError(
+        with patch.object(drill, "rehearse_selected", side_effect=RuntimeError(
                 "https://private.invalid?token=SECRET private-payload")), redirect_stdout(output):
             code = drill.main([NAME, "--accept-snapshot-history"])
         self.assertEqual(code, 1)
@@ -197,6 +363,16 @@ class RehearsalTests(unittest.TestCase):
         self.assertEqual(report["result"], "failed")
         for private in ("SECRET", "private-payload", "https", "Traceback"):
             self.assertNotIn(private, output.getvalue())
+
+    def test_any_failed_selected_generation_returns_nonzero(self):
+        output = io.StringIO()
+        with patch.object(drill, "rehearse_selected", return_value={
+                "format": 2, "result": "failed",
+                "generationResults": [{"result": "failed"}],
+        }), redirect_stdout(output):
+            code = drill.main([NAME, "--accept-snapshot-history"])
+        self.assertEqual(code, 1)
+        self.assertEqual(json.loads(output.getvalue())["result"], "failed")
 
 
 if __name__ == "__main__":

@@ -9,3 +9,4 @@
 - [Settlement review boundary](settlement-review-boundary.md) — owner rule approval is a human assumption, not proof of profitable push/void outcomes or executable prices.
 - [Wouter route tests in jsdom](wouter-jsdom-routing.md) — recreated jsdom windows need history events wired to the active window after Wouter initializes.
 - [R2 account and test credentials](r2-test-credentials.md) — use the user's separate Cloudflare account; run live checks through the managed API workflow.
+- [Temporary workflow cleanup](temporary-workflow-cleanup.md) — configuring and removing a one-off workflow may alter `.replit`; inspect and restore unrelated workflow settings afterward.

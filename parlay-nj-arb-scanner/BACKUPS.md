@@ -290,11 +290,11 @@ Use only an exact receipt-bearing name returned by the legacy `list` command.
 The existing private App Storage configuration must remain available for this
 read-only access.
 
-### Rehearse restoration of an actual remote generation
+### Rehearse restoration of explicitly selected remote generations
 
-The separate operator-only rehearsal downloads a selected existing recovery
-copy, restores it **only into a fresh private temporary directory**, and checks
-the restored history. It cannot accept a restore destination or change
+The separate operator-only rehearsal downloads selected existing recovery
+copies, restores each **only into its own fresh private temporary directory**,
+and checks the restored history. It cannot accept a restore destination or change
 `ARB_DB_PATH`. The running API does not need to be stopped for this rehearsal:
 `--offline` is passed to restore for the isolated target, which has no workers.
 This is not permission to restore the live store while its processes run.
@@ -302,22 +302,32 @@ This is not permission to restore the live store while its processes run.
 ```sh
 # List existing completion receipts; this makes no backup or remote changes:
 python -m src.store_backup_remote list
-# Select one exact returned name, removing only the .verified.json suffix:
-python -m src.recovery_rehearsal scanner-YYYYMMDDTHHMMSSffffffZ-ID.sqlite3 \
+# Select one or more exact returned names, removing only the .verified.json suffix:
+python -m src.recovery_rehearsal \
+  scanner-YYYYMMDDTHHMMSSffffffZ-ID.sqlite3 \
+  scanner-YYYYMMDDTHHMMSSffffffZ-ID.sqlite3 \
   --accept-snapshot-history
 ```
 
-Replace the example with an actual listed generation. The exact name and
-history-acceptance flag are required; there is no implicit "latest", scheduler,
-HTTP route, UI control, or custom target. The built transport and private
+Replace each example with an actual listed generation chosen by the operator.
+Every name and the history-acceptance flag are required; there is no implicit
+"latest", scheduler, HTTP route, UI control, or custom target. Use distinct
+names when selecting more than one copy. The built transport and private
 storage access described above are required. A missing receipt, failed
 download, invalid snapshot or failed acceptance check exits nonzero and emits
-only a fixed sanitized failure report, never raw provider/SQLite errors.
+only sanitized per-generation results, never raw provider/SQLite errors. The
+whole command fails if any selected generation fails. It validates every name
+before network access and rejects duplicates. To rehearse retained Replit App
+Storage generations, set
+`ARB_BACKUP_TRANSPORT=../artifacts/api-server/dist/backup-storage-legacy.mjs`
+for this same command; that transport remains read-only.
 
 The rehearsal uses `store_backup_remote.download_verified` to check the
 receipt, full-file SHA-256, byte length and embedded manifest. Then it invokes
-`store_backup.restore` with both offline/history confirmations against an
-absent temporary target. It verifies:
+`store_backup.restore` with both offline/history confirmations against a
+separate absent temporary target for each selected generation. It reports the
+source and resulting schema version, migration steps applied, and allowlisted
+history counts for each generation. It verifies:
 
 - Every table's schema, row count and complete row fingerprint, including
   observations, alert/dedup records, scan/quota history, comparisons, full quote
